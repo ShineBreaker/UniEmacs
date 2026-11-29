@@ -15,6 +15,11 @@ UniEmacs 是一份跨桌面与手机的统一 Emacs 配置：单一代码库、�
 - 一律使用 direnv 管理开发环境；`manifest.scm` 是环境的唯一声明源，新增工具/依赖先改 manifest。
 - `.envrc` 由 denv 托管（`use guix`），不要手工改写其托管区块。
 - 新克隆仓库先 `direnv allow`（或 `denv load`）再工作。
+- **工作前先勘察前端**：本配置同时兼容 GNU Emacs 与 Neomacs，两者的命令名、daemon socket 与 batch 语义不同，动手前先确认当前环境跑的是哪一个：
+  - 命令入口：`command -v emacs` / `command -v neomacs`。Guix 双装时两者都存在，不能只看命令存在与否。
+  - 运行中的 daemon：`ls "$XDG_RUNTIME_DIR/emacs/"`（GNU 为 `server`，Neomacs 为 `neomacs`），或 `herd status` 看 `emacs-daemon` / `neomacs-daemon`。
+  - Elisp 内判定：`(file-name-nondirectory (car command-line-args))` 为 `neomacs` 即 Neomacs；`(emacs-version)` 与 `featurep` 都不可用——Neomacs 自报 "GNU Emacs"。
+  - 后续命令按前端替换：client 用 `emacsclient` 或 `neomacsclient`（后者默认连命名 socket，见 `EMACS_SOCKET_NAME`）；batch 用 `emacs --batch` 或 `neomacs --batch`（Neomacs 的 batch 不加载 init，验证须显式 `-l early-init.el -l init.el`，与 §5.2 一致）。
 
 ## 2. 架构契约
 

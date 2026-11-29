@@ -399,14 +399,17 @@ palette 取不到色时保留既有属性,不改 face。"
 
 ;;; ─── 像素级平滑滚动 ──────────────────────────────────────────────────
 
-;; 启用 Emacs 31 内置的 pixel-scroll-precision-mode 与动能惯性，在触控板与
-;; 高精度鼠标滑动时提供丝滑的滚动体验。TTY 下退化为行级滚动，但 GUI client
-;; 需要它，故无条件启用。
-
-(setq scroll-conservatively 101
-      pixel-scroll-precision-interpolate-page t
-      pixel-scroll-precision-use-momentum t)
-(pixel-scroll-precision-mode 1)
+;; Emacs 31 内置的 pixel-scroll-precision-mode 用 Elisp timer 做插值动画，
+;; GNU Emacs 下提供丝滑滚动。但 Neomacs 显示层本就有一套 GPU 合成滚动
+;; （neomacs-compositor-scrolling），两套动画叠加会让视口落后于滚轮、
+;; 发黏卡顿；且它依赖像素精确滚动，与 fast-but-imprecise-scrolling 冲突。
+;; 因此 Neomacs 下不开它，滚动交给渲染层；GNU Emacs 仍按原样启用。
+;; Frontend: neomacs, gnu
+(unless self:neomacs-p
+  (setq scroll-conservatively 101
+        pixel-scroll-precision-interpolate-page t
+        pixel-scroll-precision-use-momentum t)
+  (pixel-scroll-precision-mode 1))
 
 
 ;;; ─── 颜色方案（Modus 主题）状态与主题应用 ────────────────────────────

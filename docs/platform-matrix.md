@@ -7,20 +7,24 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 
 新增或修改平台分支时：先在本矩阵登记，再在源码加标记（见 §6 流程）。
 
-## 1. 三个正交维度
+## 1. 四个正交维度
 
-平台不是单一开关，而是三条独立的轴，一个分支可能只动其中一条：
+平台不是单一开关，而是四条独立的轴，一个分支可能只动其中一条：
 
 | 维度 | 取值 | 判定方式 | 标记词 |
 |------|------|----------|--------|
 | 操作系统 | android / windows / linux | `system-type`；`self:android-p` 是加载期常量 | `android` `windows` `linux` |
 | 显示类型 | gui / tty | `display-graphic-p`（逐帧、运行期）；`self:gui-p` / `self:tty-p`（加载期常量） | `gui` `tty` |
 | 包环境 | guix / elpaca | `self/package--guix-emacs-p`（core/self-package.el） | `guix` |
+| 前端 | neomacs / gnu | `self:neomacs-p`（core/self-lib.el，按启动命令 basename） | `neomacs` `gnu` |
 
 - **OS 与显示独立**：Android 恒 gui；桌面可 gui 可 tty。主题、字体、字形
   分支往往同时看两条轴（如 `gui, tty`）。
 - **包环境与 OS 独立**：Guix 只出现在 Linux，但「是不是 Guix」决定的是依赖
   从哪来（profile 注入 vs elpaca 下载），不是系统调用差异。
+- **前端与显示独立**：Neomacs 可以跑 GUI 也可以跑 TTY，但它的 GPU 渲染
+  能力（光标效果、过渡动画、滚动指示器）只在 GUI 下存在；Neomacs 自报
+  "GNU Emacs"，版本号与 `featurep` 都分不出来，只能按启动命令判断。
 - **逐帧 vs 加载期**：`display-graphic-p` 用于多帧混合场景（同一 Emacs 既有
   图形帧又有终端帧，emacsclient 在两种端口各开一帧）；`self:gui-p` 等加载期
   常量用于一次性安装决策。取舍理由见 core/self-lib.el 平台谓词节注释。
@@ -37,12 +41,13 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 - 标记紧贴在分支形式（`defun` / `defconst` / `setq` / `use-package` /
   `when` / `if` / `let`）上方；已有注释块的，并入为最后一行；整节同属一个
   平台的，打在节标题下、覆盖全节（如 self-package 的后端检测节）。
-- 标记词只用 §1 的六个值，多个用 `, ` 分隔，表示「这段为这些平台而分支」。
+- `;; Platform:` 的标记词只用 §1 的六个平台值；前端轴用独立标记
+  `;; Frontend: neomacs, gnu`，两种标记不混写。
 - **本文按 文件 + 符号名 锚定，不记行号**——标记随代码增删移位，符号名稳定。
 - 全量定位：
 
   ```sh
-  grep -rn ";; Platform:" early-init.el init.el core modules
+  grep -rn ";; Platform:\|;; Frontend:" early-init.el init.el core modules
   ```
 
 ## 3. 启动链路（early-init → init → core）
@@ -57,7 +62,8 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | init.el | `self/deploy--conclusion` | android | 部署诊断结论按 Android 链路给文案 |
 | init.el | `self/deploy-diagnose` | android | 诊断 buffer 的 Android 专项 |
 | init.el | 入口转发 `if` | android | Android 走转发入口，其余走本体 |
-| core/self-lib.el | 平台谓词节（`self:android-p` / `self:gui-p` / `self:tty-p`） | android, gui, tty | 定义三轴加载期常量 |
+| core/self-lib.el | 平台谓词节（`self:android-p` / `self:gui-p` / `self:tty-p`） | android, gui, tty | 定义 OS / 显示两轴的加载期常量 |
+| core/self-lib.el | 前端谓词节（`self:neomacs-p`） | neomacs, gnu | 按启动命令 basename 判定前端；Neomacs 自报 GNU，版本号不可用 |
 | core/self-lib.el | `self:data-home` | android | 数据根：Android 应用私有 vs XDG |
 | core/self-lib.el | `self:var-directory` | android | 状态目录派生 |
 | core/self-lib.el | `self:cache-directory` | android | 缓存目录派生 |
@@ -107,6 +113,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-dashboard.el | `self/dashboard--line-width` | gui, tty | 像素量法 vs 终端列宽校正 |
 | self-dashboard.el | `self/dashboard--decorate-headings` | android | 触屏标题装饰 |
 | self-dashboard.el | 视觉层 `if` | android | 触屏整块视觉重排 |
+| self-neomacs.el | 整个文件体 `when` | neomacs, gnu | Neomacs 专属渲染适配；GNU 下整模块空转，键位也不注册 |
 
 ### touch
 
@@ -140,6 +147,7 @@ prog 域**没有平台谓词分支**——它的适配是环境探测型（§5�
 | 文件 | 符号 | 平台 | 分支内容 |
 |------|------|------|----------|
 | self-daemon.el | `self/daemon--heal-server-auth-dir` | windows | 开 server-mode 前自愈认证目录所有权（管理员启动留下的 RID 544 quirk） |
+| self-terminal.el | `self/ghostel-export-git-editor` | neomacs, gnu | GIT_EDITOR 按前端选 neomacsclient / emacsclient |
 | self-ide-chrome.el | `self/ide--apply-island-geometry` | gui | 图形帧内边距与窗口缝；TTY 不写宽度。字体不在本档改，沿用 self-theme 的 Maple |
 | self-ide-panel.el | `self/ide--startup-layout` | gui | 图形帧才摆左侧项目树 |
 
@@ -173,6 +181,9 @@ prog 域**没有平台谓词分支**——它的适配是环境探测型（§5�
   分支——别给它打标记。
 - **包版本差异不分支**：用 `fboundp` / `boundp` 能力守卫（如 org-roam 2.2 vs
   2.3 的连接器变量），不是平台分支。
+- **前端差异允许集中成独立模块**：Neomacs 的渲染变量与函数在 GNU Emacs 里
+  根本不存在，逐分支守卫会满天飞；`self-neomacs.el` 按 AGENTS.md 的模块边界
+  单独成文件，用 `self:neomacs-p` 守卫整个文件体，GNU 下空转。
 - **新增平台分支的流程**：① 在本矩阵对应域表登记一行（文件 + 符号 + 平台 +
-  内容）；② 在源码分支形式上方加 `;; Platform:` 标记；③ 确认分支落在模块内部
-  而非新拆文件（AGENTS.md §2 / §4）。
+  内容）；② 在源码分支形式上方加 `;; Platform:`（前端用 `;; Frontend:`）标记；
+  ③ 确认分支落在模块内部而非新拆文件（AGENTS.md §2 / §4）。

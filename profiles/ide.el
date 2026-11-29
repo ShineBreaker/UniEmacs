@@ -90,6 +90,9 @@
 (require 'self-daemon)
 (require 'self-discover)
 (require 'self-keys-desktop)
+;; Neomacs 前端专属渲染适配（GNU Emacs 下空转）；与 standard 档同序，
+;; 排在 self-keys-desktop 之后、ide 键图覆写之前。
+(require 'self-neomacs)
 
 ;; ─── ide 专属层 ───────────────────────────────────────────────────
 ;;

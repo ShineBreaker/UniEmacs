@@ -11,6 +11,7 @@
 #
 # 选项：
 #   --mirror <github|gitee>  仓库来源，默认 github；gitee 为国内镜像（自动同步）
+#   --neomacs                用 Neomacs 做首次启动验证（默认用 GNU Emacs）
 #   -h, --help               显示说明
 #
 # 做三件事：
@@ -31,9 +32,10 @@ die() {
 
 usage() {
 	cat <<'USAGE'
-用法: install.sh [--mirror <github|gitee>]
+用法: install.sh [--mirror <github|gitee>] [--neomacs]
 
   --mirror <源>  仓库来源：github（默认）或 gitee（国内镜像，与主仓库自动同步）
+  --neomacs      用 Neomacs 做首次启动验证（默认用 GNU Emacs）
   -h, --help     显示本说明
 
 一条命令安装（需已装好 git 与 emacs）：
@@ -47,7 +49,10 @@ USAGE
 # ── 参数 ────────────────────────────────────────────────────
 # 仓库来源：默认 GitHub。国内走 Gitee 镜像（与主仓库自动同步），clone 与
 # 后续 git pull 都落在镜像上。
+# 前端：默认 GNU Emacs；--neomacs 切到 Neomacs（两者 --batch 语义对下方
+# 显式 -l 的验证序列一致）。
 MIRROR=github
+FRONTEND=emacs
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--mirror)
@@ -57,6 +62,10 @@ while [ $# -gt 0 ]; do
 		;;
 	--mirror=*)
 		MIRROR="${1#--mirror=}"
+		shift
+		;;
+	--neomacs)
+		FRONTEND=neomacs
 		shift
 		;;
 	-h | --help)
@@ -76,6 +85,8 @@ gitee) REPO_URL="https://gitee.com/brokenshine/UniEmacs.git" ;;
 *) die "未知镜像：$MIRROR（可用：github / gitee）" ;;
 esac
 
+EMACS_BIN="$FRONTEND"
+
 TARGET="${HOME}/.config/emacs"
 ANDROID_EMACS_HOME="/data/data/org.gnu.emacs/files/.emacs.d"
 TERMUX_REPO="/data/data/com.termux/files/home/.config/emacs"
@@ -83,7 +94,7 @@ REPO_TARGET="$TARGET"
 
 # ── 前置检查 ────────────────────────────────────────────────
 command -v git >/dev/null 2>&1 || die "需要 git（Termux: pkg install git）"
-command -v emacs >/dev/null 2>&1 || die "需要 emacs（Termux 需同签名重签版，见 docs/mobile/README.md）"
+command -v "$EMACS_BIN" >/dev/null 2>&1 || die "需要 ${EMACS_BIN}（Termux 需同签名重签版，见 docs/mobile/README.md；用 Neomacs 时加 --neomacs）"
 
 # ── 1. 仓库就位 ─────────────────────────────────────────────
 if [ -d /data/data/org.gnu.emacs ]; then
@@ -119,18 +130,18 @@ fi
 
 # ── 3. 首次启动验证 ─────────────────────────────────────────
 msg "首次启动验证（首次会安装第三方包，可能 15–35 分钟，期间无输出属正常）…"
-if UNI_EMACS_REPO="$REPO_TARGET" emacs --batch -q \
+if UNI_EMACS_REPO="$REPO_TARGET" "$EMACS_BIN" --batch -q \
 	-l "${REPO_TARGET}/early-init.el" -l "${REPO_TARGET}/init.el" \
 	--eval '(message "INSTALL-VERIFY-OK")' </dev/null 2>&1 | tail -5; then
 	:
 fi
 # 上面 tail -5 已把关键输出放行；用哨兵再判定一次。
-if UNI_EMACS_REPO="$REPO_TARGET" emacs --batch -q \
+if UNI_EMACS_REPO="$REPO_TARGET" "$EMACS_BIN" --batch -q \
 	-l "${REPO_TARGET}/early-init.el" -l "${REPO_TARGET}/init.el" \
 	--eval '(message "INSTALL-VERIFY-OK")' </dev/null 2>&1 |
 	grep -q "INSTALL-VERIFY-OK"; then
-	msg "安装完成。直接启动 emacs 即可（默认 standard 档）。"
+	msg "安装完成。直接启动 ${EMACS_BIN} 即可（默认 standard 档）。"
 	msg "切档：M-x self/set-profile；诊断：M-x self/deploy-diagnose"
 else
-	die "首次启动验证失败。运行 emacs 后 M-x self/deploy-diagnose 查看诊断，或重跑本脚本。"
+	die "首次启动验证失败。运行 ${EMACS_BIN} 后 M-x self/deploy-diagnose 查看诊断，或重跑本脚本。"
 fi

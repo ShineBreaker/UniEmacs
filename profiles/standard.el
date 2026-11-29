@@ -98,6 +98,9 @@
 (require 'self-daemon)
 (require 'self-discover)
 (require 'self-keys-desktop)
+;; Neomacs 前端专属渲染适配：GNU Emacs 下整模块空转；键位注册依赖
+;; self-keys，故排在 self-keys-desktop 之后。
+(require 'self-neomacs)
 
 (provide 'self-profile-standard)
 ;;; standard.el ends here

@@ -5,16 +5,22 @@
 # font / grammars 的实现已迁入 modules/base/self-bootstrap.el——
 # Emacs 首次启动会自动后台补全这两项，下面的目标只是 batch 薄包装。
 
+# batch 前端：优先 GNU Emacs，本机未装时回退 Neomacs（两者 batch 语义不同，
+# 但这里都显式 `-l early-init.el -l init.el`，已覆盖 Neomacs batch 不读 init 的差异）。
+# 双装环境想强制某个前端：`just --set emacs_bin neomacs verify`。
+emacs_bin := `if command -v emacs >/dev/null 2>&1; then echo emacs; elif command -v neomacs >/dev/null 2>&1; then echo neomacs; else echo emacs; fi`
+
 default: verify
 
 # ═══ 验证 ═══
 
 # 交付前验证：启动后路径探针 + 图标字形覆盖 + 四档沙箱冒烟。
-# 注意 Guix 的 emacs wrapper 会吞掉非零退出码，这里用哨兵行做
+# 注意 Guix 的 wrapper（emacs / neomacs 都是）会吞掉非零退出码，这里用哨兵行做
 # fail-closed 判定：哨兵缺失即失败，不看退出码。
 verify: probe glyph-check
     #!/usr/bin/env bash
     set -euo pipefail
+    emacs_bin={{emacs_bin}}
     # 沙箱隔离：除 HOME 外，XDG 四个 bases 也要指进沙箱，否则本机
     # 的 XDG_CONFIG_HOME 等会把 user-emacs-directory 拽回真实家目录。
     export HOME="$(pwd)/.sandbox"
@@ -30,7 +36,7 @@ verify: probe glyph-check
       if [ "$profile" = "ide" ]; then
         extra="-l scripts/verify-ide-keys.el"
       fi
-      out=$(UNI_EMACS_PROFILE="$profile" emacs --batch -q -l early-init.el -l init.el $extra --eval '(message "VERIFY-SMOKE-OK")' </dev/null 2>&1)
+      out=$(UNI_EMACS_PROFILE="$profile" "$emacs_bin" --batch -q -l early-init.el -l init.el $extra --eval '(message "VERIFY-SMOKE-OK")' </dev/null 2>&1)
       echo "$out" | grep -E "UniEmacs|Warning|Error" || true
       echo "$out" | grep -q "VERIFY-SMOKE-OK" || { echo "FAIL: $profile（哨兵缺失）"; echo "$out"; exit 1; }
       echo "OK: $profile"
@@ -42,13 +48,14 @@ verify: probe glyph-check
 probe:
     #!/usr/bin/env bash
     set -euo pipefail
+    emacs_bin={{emacs_bin}}
     export HOME="$(pwd)/.sandbox"
     export XDG_CONFIG_HOME="$HOME/config"
     export XDG_DATA_HOME="$HOME/data"
     export XDG_STATE_HOME="$HOME/state"
     export XDG_CACHE_HOME="$HOME/cache"
     mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
-    out=$(emacs --batch -q -l "$(pwd)/scripts/verify-probe.el" </dev/null 2>&1 || true)
+    out=$("$emacs_bin" --batch -q -l "$(pwd)/scripts/verify-probe.el" </dev/null 2>&1 || true)
     printf '%s\n' "$out" | grep -v 'guix-emacs-c-source\|^You can add\|^See \|^for more' || true
     printf '%s\n' "$out" | grep -q 'VERIFY-PROBE-OK' \
       || { echo "FAIL: 探针未通过"; exit 1; }
@@ -84,6 +91,7 @@ glyph-check:
 compile:
     #!/usr/bin/env bash
     set -uo pipefail
+    emacs_bin={{emacs_bin}}
     export HOME="$(pwd)/.sandbox"
     export XDG_CONFIG_HOME="$HOME/config"
     export XDG_DATA_HOME="$HOME/data"
@@ -98,7 +106,7 @@ compile:
     # "进程退出"而真因在最早的坏 .elc。四档全查：profiles/*.el 的包
     # 声明按档隔离，编译 profile 文件时也按其所属档加载（见循环内）。
     for p in minimal portable standard ide; do
-      pre=$(UNI_EMACS_PROFILE="$p" emacs --batch -q -l early-init.el -l init.el --eval '(message "PRECHECK-OK")' </dev/null 2>&1)
+      pre=$(UNI_EMACS_PROFILE="$p" "$emacs_bin" --batch -q -l early-init.el -l init.el --eval '(message "PRECHECK-OK")' </dev/null 2>&1)
       echo "$pre" | grep -q "PRECHECK-OK" || { echo "FAIL: $p 档配置预检未通过（包未就绪），编译中止。加载日志："; echo "$pre" | head -20; exit 2; }
     done
     # 防御历史残留：清仓库内全部 .elc，保证从源码自洽出发。
@@ -112,7 +120,7 @@ compile:
         profiles/*.el) prof=$(basename "$f" .el) ;;
         *) prof="standard" ;;
       esac
-      out=$(UNI_EMACS_PROFILE="$prof" emacs --batch -q -l early-init.el -l init.el --eval "(byte-compile-file \"$f\")" --eval '(message "COMPILE-DONE")' </dev/null 2>&1) || { echo "FAIL(进程退出): $f"; echo "$out"; fail=1; continue; }
+      out=$(UNI_EMACS_PROFILE="$prof" "$emacs_bin" --batch -q -l early-init.el -l init.el --eval "(byte-compile-file \"$f\")" --eval '(message "COMPILE-DONE")' </dev/null 2>&1) || { echo "FAIL(进程退出): $f"; echo "$out"; fail=1; continue; }
       echo "$out" | grep -q "COMPILE-DONE" || { echo "FAIL(哨兵缺失): $f"; echo "$out"; fail=1; continue; }
       # 项目验收要求全量 byte-compile 零警告。加载配置时出现的第三方
       # 警告同样让本次编译失败，避免依赖环境把问题静默放行。
@@ -255,7 +263,8 @@ icons:
 font:
     #!/usr/bin/env bash
     set -euo pipefail
-    emacs --batch -q -l early-init.el -l core/self-lib.el -l core/self-package.el \
+    emacs_bin={{emacs_bin}}
+    "$emacs_bin" --batch -q -l early-init.el -l core/self-lib.el -l core/self-package.el \
       -l modules/base/self-bootstrap.el --eval '(self/bootstrap-fonts)' </dev/null
 
 # Tree-sitter 预编译语法库（仅 Windows）。
@@ -268,7 +277,8 @@ font:
 grammars:
     #!/usr/bin/env bash
     set -euo pipefail
-    emacs --batch -q -l early-init.el -l core/self-lib.el -l core/self-package.el \
+    emacs_bin={{emacs_bin}}
+    "$emacs_bin" --batch -q -l early-init.el -l core/self-lib.el -l core/self-package.el \
       -l modules/base/self-bootstrap.el --eval '(self/bootstrap-grammars)' </dev/null
 
 # 预构建某档全部 Emacs 插件（跑一遍完整 init，包后端装齐并 byte-compile）。
@@ -285,7 +295,8 @@ packages profile="portable":
         export XDG_CACHE_HOME="$HOME/cache"
         mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
     fi
-    UNI_EMACS_PROFILE="{{profile}}" emacs --batch -q -l early-init.el -l init.el </dev/null
+    emacs_bin={{emacs_bin}}
+    UNI_EMACS_PROFILE="{{profile}}" "$emacs_bin" --batch -q -l early-init.el -l init.el </dev/null
     echo "插件已按 {{profile}} 档构建完成"
 
 # ═══ 清理 ═══

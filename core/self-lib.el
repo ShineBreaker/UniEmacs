@@ -45,6 +45,25 @@
 (defconst self:tty-p (not (display-graphic-p))
   "启动时刻是否为终端显示。与 `self:gui-p' 相反，取舍同上。")
 
+;; ─── 前端谓词 ────────────────────────────────────────────────────
+;; Frontend: neomacs, gnu
+;;
+;; 前端是独立于 OS 与显示的一条轴：同一个 Neomacs 二进制跑在 Linux GUI 上，
+;; 显示轴仍然是 gui。Neomacs 自报 "GNU Emacs"，`emacs-version' 与
+;; `featurep' 都分不出来，所以按进程启动命令的 basename 判断——
+;; daemon 内 `command-line-args' 首项是 neomacs，经 neomacsclient 连接的
+;; 求值同样发生在该 daemon 里，判定一致。
+
+(defconst self:neomacs-p
+  (and (boundp 'command-line-args)
+       command-line-args
+       (not (null (member (file-name-nondirectory (car command-line-args))
+                          '("neomacs" "neomacsclient")))))
+  "当前前端是否为 Neomacs（Rust 重写显示层的 GPU Emacs）。
+GNU Emacs 下为 nil；Neomacs 专属模块一律用它守卫，不各自重复判定。
+注意它的显示能力（`:background-gradient'、光标效果）不随
+`self:gui-p' 变化——TTY 下 Neomacs 同样没有这些渲染特性。")
+
 ;; ─── 路径常量 ────────────────────────────────────────────────────
 
 ;; Platform: android

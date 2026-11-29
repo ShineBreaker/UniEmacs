@@ -5,7 +5,8 @@
 
 ;;; Commentary:
 ;; Profiles: standard, ide
-;; Requires: self-editing（`self--buffers-in-mode'）、self-windowing（`self/display-or-focus'）
+;; Requires: self-lib（`self:neomacs-p'）、self-editing（`self--buffers-in-mode'）、
+;;           self-windowing（`self/display-or-focus'）
 ;; Packages: ghostel
 ;;
 ;; 移植自桌面端配置「编辑与文本」域里的「终端集成 ghostel」小节，
@@ -18,7 +19,8 @@
 ;; 基于 Ghostty 的虚拟终端引擎（libghostty-vt）构建的 Emacs 内置终端面板，
 ;; 分三件事：
 ;;
-;; · 进程环境：终端里跑 `git commit' 时 GIT_EDITOR 指向 emacsclient，
+;; · 进程环境：终端里跑 `git commit' 时 GIT_EDITOR 指向当前前端的 client
+;;   命令（GNU Emacs 用 emacsclient，Neomacs 用 neomacsclient），
 ;;   自动在上方主编辑窗口打开提交日志输入界面。这是**刻意**的同步集成，
 ;;   不改成异步管道——提交信息必须回到 Emacs 里编辑才谈得上 LSP、
 ;;   spell-check 与仓库级片段。
@@ -43,7 +45,8 @@
 ;; ─── 环境变量与键盘映射 ─────────────────────────────────────────
 ;;
 ;; · Git 提交深度集成：终端里跑 `git commit' 时，`GIT_EDITOR` 指向
-;;   emacsclient，自动在上方主编辑窗口打开提交日志输入界面，写完按
+;;   当前前端的 client 命令（GNU Emacs 用 emacsclient，Neomacs 用
+;;   neomacsclient），自动在上方主编辑窗口打开提交日志输入界面，写完按
 ;;   `C-x #' 提交并让终端里的 Git 继续执行。
 ;; · 按键修正：重绑 `C-h' 发送原生退格信号，避免被全局 `backward-char'
 ;;   抢占。
@@ -54,14 +57,15 @@
 ;;   重建共享键表（改动对已存在的终端缓冲区即时生效）。
 
 (defun self/ghostel-export-git-editor ()
-  "在 Ghostel 创建进程前把 GIT_EDITOR 设为 emacsclient。
+  "在 Ghostel 创建进程前把 GIT_EDITOR 设为当前前端的 client 命令。
 
 `setenv' 修改的是全局 `process-environment'，pre-spawn 之后 spawn 的子
-进程一律继承；emacsclient 需要已运行的 server（daemon 常驻或 standalone
+进程一律继承；client 需要已运行的 server（daemon 常驻或 standalone
 的 `server-mode'，后者在 self-daemon.el 里开），提交 buffer 由
 `server-window'（self-windowing.el 设为 `self/display-buffer-in-main-window'）
 路由到主编辑窗口。"
-  (setenv "GIT_EDITOR" "emacsclient"))
+  ;; Frontend: neomacs, gnu
+  (setenv "GIT_EDITOR" (if self:neomacs-p "neomacsclient" "emacsclient")))
 
 (defun self/ghostel-send-ctrl-h ()
   "向 ghostel 发送 C-h（全局被 backward-char 占用，需显式重绑）。

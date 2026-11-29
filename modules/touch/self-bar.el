@@ -20,6 +20,10 @@
 
 ;;; Code:
 
+;; GNU Emacs 里 `tool-bar-position' 是 C 层 defvar；Neomacs 无此变量，
+;; 但 setq 与 frame parameter 两条路径在 GNU 下都要走，故就近声明消音。
+(defvar tool-bar-position)
+
 (defcustom self/bar-icon-height 48
   "tool-bar 图标显示高度（像素）。SVG 矢量任意缩放；PNG 兜底资产为 2× 超采样。"
   :type 'integer
