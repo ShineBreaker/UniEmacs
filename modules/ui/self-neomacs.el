@@ -131,6 +131,17 @@ self-neomacs 关掉它。"
   ;; 会静默跳过。所以加载时应用一次，之后每创建一个 frame 再应用一次，
   ;; 由 `self--neomacs-apply-after-frame' 兜底。
 
+  (defun self--neomacs-fix-key-translation ()
+    "恢复 daemon frame 的按键翻译表（上游 bug eval-exec/neomacs#894）。
+Neomacs 0.0.21 的 daemon 启动路径丢弃初始键盘状态，替换用的运行时状态
+不带翻译表，导致 daemon 创建的 GUI frame 不套用 `local-function-key-map'：
+Return/Tab/Backspace 以 <return>/<tab>/<backspace> 原始形式到达而非翻译
+后的 RET/TAB/DEL——<backtab> 重映射也随之中断（Shift-Tab 直接表现为
+S-<tab>，落到「is undefined」）。上游给出的权宜方案是把现有翻译表重新
+赋给它自己，这个赋值动作会让输入读取器重新挂载翻译表。上游修复合入后
+本函数可以删除。"
+    (setq local-function-key-map local-function-key-map))
+
   (defun self--neomacs-apply-scroll-indicators ()
     "按 `self:neomacs-scroll-indicators' 开关滚动指示器。
 `neomacs-scroll-indicator-mode' 在 GUI 启动后才加载；未定义时直接调 C
@@ -205,6 +216,7 @@ duration/effect/easing 沿用上游默认（0.15s / slide / ease-out-quad），
 交互命令：M-x self/neomacs-apply，也绑在 C-c n a。改过上面的 defcustom
 后调用它即可生效，不必重启。"
     (interactive)
+    (self--neomacs-fix-key-translation)
     (self--neomacs-apply-scroll-indicators)
     (self--neomacs-apply-wheel)
     (self--neomacs-apply-scroll-transition)
