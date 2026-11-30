@@ -485,13 +485,18 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
         (push el stale)))
     (setq stale (nreverse stale))
     (when stale
-      (condition-case err
-          (byte-compile-file (car stale))
-        (error
-         (display-warning
-          'self-lib
-          (format "后台编译 %s 失败：%s"
-                  (car stale) (error-message-string err)))))
+      ;; 空闲编译一次只编一个文件，而且当时没加载那个模块的依赖。
+      ;; bytecomp 的警告走 display-warning，会把 *Compile-log* 弹到
+      ;; 用户正在看的窗口上（minimal 档编 self-terminal 时实测如此）。
+      ;; 警告仍写进 *Compile-log*，只是不弹窗。
+      (let ((warning-suppress-types '((bytecomp))))
+        (condition-case err
+            (byte-compile-file (car stale))
+          (error
+           (display-warning
+            'self-lib
+            (format "后台编译 %s 失败：%s"
+                    (car stale) (error-message-string err))))))
       (run-with-idle-timer 2 nil #'self/compile-modules))))
 
 (defun self/lib--schedule-compile ()
