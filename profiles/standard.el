@@ -102,5 +102,11 @@
 ;; self-keys，故排在 self-keys-desktop 之后。
 (require 'self-neomacs)
 
+;; early-init 把初始帧的 menu-bar-lines 设成 0，省掉「先建再拆」。
+;; 本档要留菜单栏给探索（ide / portable 在各自模块里关掉）。
+;; 只改 default-frame-alist 盖不到已经建好的这一帧，所以两处都写。
+(menu-bar-mode 1)
+(set-frame-parameter nil 'menu-bar-lines 1)
+
 (provide 'self-profile-standard)
 ;;; standard.el ends here
