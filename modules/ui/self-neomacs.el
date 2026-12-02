@@ -22,8 +22,11 @@
 ;;   damping 1.0），不覆写——本机 niri 用的就是同一组曲线，两处观感一致。
 ;; · 光标平滑移动与尾迹（Neovide 风格）是 Neomacs 的默认行为，只把默认
 ;;   0.7 的尾迹收短到 0.4：Emacs 光标常在字符间跳跃，长尾会糊成一片。
-;; · 另外启用三个轻量装饰效果：滚动进度线、非活动窗弱化、主题切换过渡；
-;;   它们都是 GPU 合成、不涉及子进程，且各带一个 self: 开关可随时关掉。
+;; · 另外启用两个轻量装饰效果：滚动进度线、主题切换过渡；它们都是 GPU
+;;   合成、不涉及子进程，且各带一个 self: 开关可随时关掉。Neomacs 的
+;;   `focus-mode' 是只保留光标所在段落、压暗前后内容的阅读模式（不是
+;;   非活动窗弱化），上游默认关闭，本配置不接管，避免浏览 Org 时整屏
+;;   随光标明暗跳变。
 ;; · 窗口/child-frame 动画一律保持上游默认（用户拍板）。
 ;;
 ;; 交互入口集中在 `C-c n'：滚动指示器开关、光标效果循环、WebKit 浏览、
@@ -58,7 +61,9 @@
   (defcustom self:neomacs-scroll-indicators t
     "是否显示 Neomacs 的滚动位置指示器。
 Neomacs 在窗口边缘绘制一条滚动位置指示条，并给活动窗口加聚焦环；
-它替代了本配置里被关掉的滚动条。"
+它替代了本配置里被关掉的滚动条。单窗口时两者都不启用：上游 0.0.21
+把 minibuffer 也计入窗口数，只拿指示条会给整个 frame 套一圈 2px 聚焦
+环；真实分屏时才打开（见 `self--neomacs-indicators-wanted-p'）。"
     :type 'boolean
     :group 'self-neomacs)
 
@@ -86,12 +91,6 @@ cursor-wake / cursor-comet），效果通过窗口参数逐窗口生效。"
 与 `self:neomacs-scroll-indicators' 的位置条并存，一个标位置、一个标
 进度；真机若觉得重复，C-c n a 之外可用 M-x customize-group RET
 self-neomacs 关掉它。"
-    :type 'boolean
-    :group 'self-neomacs)
-
-  (defcustom self:neomacs-focus-mode t
-    "是否弱化非活动窗口（opacity 0.4）。
-写作时突出当前窗口；多窗口编码时非活动窗会明显变淡，不喜欢可关。"
     :type 'boolean
     :group 'self-neomacs)
 
@@ -142,14 +141,24 @@ S-<tab>，落到「is undefined」）。上游给出的权宜方案是把现有�
 本函数可以删除。"
     (setq local-function-key-map local-function-key-map))
 
+  (defun self--neomacs-indicators-wanted-p ()
+    "当前布局是否需要渲染层绘制滚动指示器与聚焦环。
+Neomacs 0.0.21 的 `render_scroll_indicators' 用 window_infos 的数量
+判断多窗口，而 minibuffer 也会产生一条 window_info：只有一个编辑
+窗口时它仍会给整个 frame 画 2px 聚焦环。这里改用不含 minibuffer
+的 `window-list' 计数，单窗口不再出现四周的边框；真实分屏时仍按
+上游设计用环标示当前窗口。"
+    (and self:neomacs-scroll-indicators
+         (> (length (window-list nil nil)) 1)))
+
   (defun self--neomacs-apply-scroll-indicators ()
-    "按 `self:neomacs-scroll-indicators' 开关滚动指示器。
+    "按 `self:neomacs-scroll-indicators' 与当前窗口布局开关滚动指示器。
 `neomacs-scroll-indicator-mode' 在 GUI 启动后才加载；未定义时直接调 C
 子程序，效果相同（mode 变量稍后才与渲染状态对齐）。"
-    (if (fboundp 'neomacs-scroll-indicator-mode)
-        (neomacs-scroll-indicator-mode
-         (if self:neomacs-scroll-indicators 1 0))
-      (neomacs-set-scroll-indicators self:neomacs-scroll-indicators)))
+    (let ((enabled (self--neomacs-indicators-wanted-p)))
+      (if (fboundp 'neomacs-scroll-indicator-mode)
+          (neomacs-scroll-indicator-mode (if enabled 1 0))
+        (neomacs-set-scroll-indicators enabled))))
 
   (defun self--neomacs-apply-wheel ()
     "把滚轮每格行数设为 `self:neomacs-wheel-lines'。
@@ -183,15 +192,15 @@ duration/effect/easing 沿用上游默认（0.15s / slide / ease-out-quad），
                               'ease-out-quad)))
 
   (defun self--neomacs-apply-decorations ()
-    "按可调项启用/关闭三个装饰效果（GPU 渲染，GNU 下无此文件）。
+    "按可调项启用/关闭两个装饰效果（GPU 渲染，GNU 下无此文件）。
 这些效果的 defcustom 自带 :set 钩子，`customize-set-variable' 会同步
-推给渲染线程，不需要再手动调 neomacs--effect-set。"
+推给渲染线程，不需要再手动调 neomacs--effect-set。
+Neomacs 的 `focus-mode' 是段落聚焦而非非活动窗弱化，上游默认关闭，
+本配置不接管。"
     (when (featurep 'neomacs-effects)
       ;; 效果值是 plist，只改 :enabled，保留上游的颜色/尺寸/时长默认值。
       (dolist (spec '((neomacs-effect-scroll-progress
                        self:neomacs-scroll-progress)
-                      (neomacs-effect-focus-mode
-                       self:neomacs-focus-mode)
                       (neomacs-effect-theme-transition
                        self:neomacs-theme-transition)))
         (let* ((symbol (car spec))
@@ -242,7 +251,9 @@ duration/effect/easing 沿用上游默认（0.15s / slide / ease-out-quad），
           (not self:neomacs-scroll-indicators))
     (self--neomacs-apply-scroll-indicators)
     (message "Neomacs 滚动指示器：%s"
-             (if self:neomacs-scroll-indicators "开" "关")))
+             (cond ((not self:neomacs-scroll-indicators) "关")
+                   ((self--neomacs-indicators-wanted-p) "开")
+                   (t "开（分屏时显示）"))))
 
   (defun self/neomacs-cycle-cursor-effect ()
     "在精选光标效果间循环，nil 表示关闭。
@@ -277,6 +288,8 @@ duration/effect/easing 沿用上游默认（0.15s / slide / ease-out-quad），
   (add-hook 'after-make-frame-functions #'self--neomacs-apply-after-frame)
   (add-hook 'window-configuration-change-hook
             #'self--neomacs-apply-cursor-effect)
+  (add-hook 'window-configuration-change-hook
+            #'self--neomacs-apply-scroll-indicators)
 
   (self/declare-binding-group "C-c n" "Neomacs 前端")
   (self/bind "C-c n s" #'self/neomacs-toggle-scroll-indicators
