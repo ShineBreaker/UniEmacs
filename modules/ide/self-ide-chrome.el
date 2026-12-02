@@ -70,11 +70,13 @@
 ;; frame-title 也能用（变量在求值处取选中窗口缓冲的值）。
 (setq frame-title-format '((:eval (self/ide--frame-title))))
 
-;; 从 Emacs 拉的终端
-;; 子进程（Ghostel、编译缓冲区等）里跑 git commit / crontab -e 时，
-;; 编辑器都交回当前 Emacs 实例。server-mode 由 self-daemon 保证。
-(setenv "EDITOR" "emacsclient")
-(setenv "VISUAL" "emacsclient")
+;; 从 Emacs 拉的终端、编译缓冲里跑 git commit / crontab -e 时，编辑器
+;; 交回当前这个前端。Neomacs 的 client 是 neomacsclient，连它自己的
+;; server；写成 emacsclient 会去找 GNU Emacs，提交日志打不开。
+;; server-mode 由 self-daemon 保证。
+(let ((client (if self:neomacs-p "neomacsclient" "emacsclient")))
+  (setenv "EDITOR" client)
+  (setenv "VISUAL" client))
 
 ;; ─── 面包屑：header-line 上的「相对路径 › 函数」 ────────────────────
 
