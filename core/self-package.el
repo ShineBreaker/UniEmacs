@@ -72,7 +72,14 @@
     ;; 依赖 eros/sesman/queue 由 elpaca 按包头自动解析。
     (arei :host sourcehut :repo "abcdw/emacs-arei" :files ("lisp/*.el"))
     (dsh-emacs :host github :repo "vritser/dsh-emacs")
-    (magit-fast :host github :repo "zHaOdANiuu/magit-fast"))
+    (magit-fast :host github :repo "zHaOdANiuu/magit-fast")
+    ;; superchat 同样只在 Guix 侧（jeans channel）。ELPA/MELPA 没有，
+    ;; 上游 README 给的 elpaca 配方要求把 bridge/lisp/*.el 一起收进
+    ;; build 根（elpaca 会把 :files 匹配到的文件扁平放进 build 目录），
+    ;; 否则 superchat-llm 的 `(require 'superchat-bridge)' 找不到库。
+    (superchat :host github :repo "yibie/superchat"
+               :main "superchat.el"
+               :files (:defaults "bridge/lisp/*.el")))
   "MELPA/GNU/NonGNU 菜单里都没有的包：包名 → elpaca order 属性表。
 elpaca 找不到配方时报 \"Unable to determine recipe URL\"，在这里显式给出
 :host/:repo 即可。只作用于 elpaca 后端；Guix 后端不读本表（Guix 侧在

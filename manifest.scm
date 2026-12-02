@@ -75,6 +75,7 @@
    "emacs-guix"
    "emacs-ghostel"
    "emacs-agenote"
+   "emacs-superchat"      ; 在 Emacs 里跑的 Agent 循环（jeans channel）
 
    ;; ─── portable / ide 档共用补全栈 ──────────────────────────────
    ;; 便携档（Android / 触屏点选）与 ide 档（桌面命令面板式补全）共用。

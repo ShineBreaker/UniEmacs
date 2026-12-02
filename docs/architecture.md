@@ -45,7 +45,7 @@ UniEmacs/
 │   ├── touch/            #   触屏层：glyph / ui-touch / touch / bar / markdown / reading / misc
 │   ├── org/              #   Org 知识栈：org / roam / agenote
 │   ├── prog/             #   编程栈：prog / langs / jupyter / project / vcs / terminal
-│   ├── desktop/          #   桌面运行环境：daemon / apps / discover / keys-desktop
+│   ├── desktop/          #   桌面运行环境：daemon / apps / superchat / discover / keys-desktop
 │   └── ide/              #   IDE 档层：chrome / panel / slots / completion / mouse / blame / keys
 ├── profiles/
 │   ├── minimal.el        #   档清单 = 包声明 + require 序列 + 档内覆写
@@ -163,6 +163,7 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `self-daemon`       | standard, ide | server-mode、daemon 预热、client 帧行为                                                                                            |
 | `self-apps`         | standard, ide | agent-shell / telega / guix / newsticker 等应用集成                                                                                |
+| `self-superchat`    | standard, ide | Superchat Agent 循环接入：magpie 网关 provider、模型清单读 pi 的 models.json（默认 auto/deepseek-v4.1-flash）、C-c a s 入口 |
 | `self-discover`     | standard, ide | Emacs 独门特性发现层：窄化/寄存器/矩形/键盘宏/间接缓冲/Sexp/Ediff/hi-lock/递归 minibuffer 的内建键位再声明与行为开关（零三方依赖） |
 | `self-keys-desktop` | standard, ide | 桌面键位表（C-hjkl 移动、IDE 直达键、面板切换）；机制层在 self-keys                                                                |
 

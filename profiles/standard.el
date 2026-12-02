@@ -42,7 +42,8 @@
         fish-mode gdscript-mode kdl-mode nix-mode pdf-tools zig-mode
         agent-shell dsh-emacs guix
         ghostel
-        agenote))
+        agenote
+        superchat))
 
 (self/package-ensure)
 
@@ -95,6 +96,7 @@
 (require 'self-glyph)
 (require 'self-dashboard)
 (require 'self-apps)
+(require 'self-superchat)
 (require 'self-daemon)
 (require 'self-discover)
 (require 'self-keys-desktop)

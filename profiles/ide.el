@@ -49,6 +49,7 @@
         agent-shell dsh-emacs guix
         ghostel
         agenote
+        superchat
 
         ;; ide 档新增
         vertico orderless marginalia consult embark embark-consult
@@ -87,6 +88,7 @@
 (require 'self-glyph)
 (require 'self-dashboard)
 (require 'self-apps)
+(require 'self-superchat)
 (require 'self-daemon)
 (require 'self-discover)
 (require 'self-keys-desktop)
