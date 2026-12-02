@@ -14,9 +14,10 @@
 ;; 取舍原则（与 AGENTS.md 性能硬约束一致）：
 ;; · 只启用「低干扰、可预期」的项：滚动指示器替代被关掉的滚动条；buffer
 ;;   切换用 0.12 秒 crossfade，短到不影响连按 C-x b 的节奏。
-;; · 滚动动画用 Neomacs 原生的 `scroll-transition'（GPU 合成，默认 0.15s
-;;   slide/ease-out-quad），开启让翻动更顺滑；GNU 的 pixel-scroll 插值在
-;;   Neomacs 下关掉（见 self-theme.el），避免两套动画叠加发黏。
+;; · 不配置 `scroll-transition'：Neomacs 的 compositor 已对输入滚动做
+;;   像素级投影，再叠一层 0.15s 的 frame 过渡会让视口落后于滚轮、发黏
+;;   卡顿；该效果上游默认关闭，和 GNU 的 pixel-scroll 一样不接管（后者
+;;   在 Neomacs 下也关掉，见 self-theme.el）。
 ;; · 滚轮每格行数从上游默认 1 提到 3：翻长代码更跟手；修饰键组合保持原义。
 ;; · 窗口/child-frame 动画沿用上游默认（niri 同名 spring，stiffness 800、
 ;;   damping 1.0），不覆写——本机 niri 用的就是同一组曲线，两处观感一致。
@@ -100,13 +101,6 @@ self-neomacs 关掉它。"
     :type 'boolean
     :group 'self-neomacs)
 
-  (defcustom self:neomacs-scroll-transition t
-    "滚动窗口时是否播放 Neomacs 原生的滚动过渡动画。
-由 GPU 合成，沿用上游默认（0.15 秒 slide / ease-out-quad），让翻动更顺滑；
-关掉则视口直接跳到新位置。与 GNU 的 pixel-scroll 插值互不叠加。"
-    :type 'boolean
-    :group 'self-neomacs)
-
   (defcustom self:neomacs-wheel-lines 3
     "鼠标滚轮每格滚动的行数。上游默认 1 行，翻长代码偏慢。"
     :type 'integer
@@ -173,14 +167,6 @@ Neomacs 用自己的 GPU 合成滚动，GNU 的 pixel-scroll 插值不参与；
     (when (bound-and-true-p pixel-scroll-precision-mode)
       (pixel-scroll-precision-mode -1)))
 
-  (defun self--neomacs-apply-scroll-transition ()
-    "按 `self:neomacs-scroll-transition' 开关 Neomacs 滚动过渡动画。
-duration/effect/easing 沿用上游默认（0.15s / slide / ease-out-quad），
-只切 enabled；defcustom 自带 :set 钩子会推给渲染线程。"
-    (when (featurep 'neomacs-effects)
-      (customize-set-variable 'neomacs-scroll-transition-enabled
-                              self:neomacs-scroll-transition)))
-
   (defun self--neomacs-apply-buffer-transition ()
     "按 `self:neomacs-buffer-transition' 配置 buffer 切换过渡。"
     (when (featurep 'neomacs-effects)
@@ -228,7 +214,6 @@ Neomacs 的 `focus-mode' 是段落聚焦而非非活动窗弱化，上游默认�
     (self--neomacs-fix-key-translation)
     (self--neomacs-apply-scroll-indicators)
     (self--neomacs-apply-wheel)
-    (self--neomacs-apply-scroll-transition)
     (self--neomacs-apply-buffer-transition)
     (self--neomacs-apply-decorations)
     (self--neomacs-apply-cursor-effect)
