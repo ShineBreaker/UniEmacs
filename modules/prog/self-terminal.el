@@ -41,6 +41,7 @@
 (declare-function ghostel--rebuild-semi-char-keymap "ghostel")
 (defvar ghostel-mode-map)
 (defvar ghostel-keymap-exceptions)
+(defvar ghostel-module-auto-install)
 
 ;; ─── 环境变量与键盘映射 ─────────────────────────────────────────
 ;;
@@ -59,8 +60,9 @@
 (defun self/ghostel-export-git-editor ()
   "在 Ghostel 创建进程前把 GIT_EDITOR 设为当前前端的 client 命令。
 
-`setenv' 修改的是全局 `process-environment'，pre-spawn 之后 spawn 的子
-进程一律继承；client 需要已运行的 server（daemon 常驻或 standalone
+这个钩子跑的时候 ghostel 已经把 `process-environment' 动态绑成
+这一次要 spawn 的环境，所以 `setenv' 只进这个终端的子进程，不会改
+全局环境。client 需要已运行的 server（daemon 常驻或 standalone
 的 `server-mode'，后者在 self-daemon.el 里开），提交 buffer 由
 `server-window'（self-windowing.el 设为 `self/display-buffer-in-main-window'）
 路由到主编辑窗口。"
@@ -74,6 +76,10 @@
   (ghostel-send-key "h" "ctrl"))
 
 (with-eval-after-load 'ghostel
+  ;; 缺本机模块时 ghostel 默认停在 read-char-choice（下载 / 编译 / 跳过）。
+  ;; 那一下会卡住第一次 Alt+F12，emacsclient 调这条命令也会一直等按键。
+  ;; 包自己提供了非交互的 download；失败仍然只是这条命令失败，不改用 term。
+  (setq ghostel-module-auto-install 'download)
   (add-hook 'ghostel-pre-spawn-hook #'self/ghostel-export-git-editor)
   (define-key ghostel-mode-map (kbd "C-h") #'self/ghostel-send-ctrl-h)
   (setq ghostel-keymap-exceptions
