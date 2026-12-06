@@ -19,7 +19,7 @@ UniEmacs 把桌面端与手机端两份独立配置统一为单一代码库。�
 
 两个桌面档的定位分野是**不同的目标体验**，不是功能强弱：
 
-- `standard` 面向「把 Emacs 当 Emacs 用」：保留菜单栏供探索、用内建补全栈（flex + 幽灵文本）、Dired 文件面板，并通过 `self-discover` 模块把窄化、寄存器、矩形、kmacro、间接缓冲、Ediff、hi-lock、递归 minibuffer 这类 Emacs 独门机制显式化——默认键位原样再登记换中文提示与帮助页条目，用户在 <f1> ? 速查表和 which-key 弹窗里就能把它们学完。
+- `standard` 面向「把 Emacs 当 Emacs 用」：用内建补全栈（flex + 幽灵文本）、Dired 文件面板，并通过 `self-discover` 模块把窄化、寄存器、矩形、kmacro、间接缓冲、Ediff、hi-lock、递归 minibuffer 这类 Emacs 独门机制显式化——默认键位原样再登记换中文提示与帮助页条目，用户在 <f1> ? 速查表和 which-key 弹窗里就能把它们学完。
 - `ide` 面向「从 IntelliJ IDEA 迁过来」：键图用 IDEA 的 Windows / Linux 默认方案，外观用 2023+ New UI 的 Dark / Islands（编辑区浮在更暗的画布上、顶栏、状态栏）。左树、标签、面包屑、行内 blame、命令面板和鼠标平权（Ctrl+点击跳定义、Shift+滚轮横滚、行槽断点、代码右键）仍由 `modules/ide/` 承担。键位对照与做不到的地方见 [ide-intellij.md](ide-intellij.md)。
 
 `ide` 与 `standard` 的关系刻意做成「清单超集 + 末尾覆写」而非继承机制：ide.el 的模块序列前半与 standard.el 逐行同序，末端追加 `modules/ide/` 层完成覆写（三槽位 display-buffer 契约、corfu 栈接管行内补全、面包屑接管 header-line、鼠标层接管点击/滚轮语义，最后由 `self-ide-keys` 把日常键收成 IDEA Windows 键图）。standard 档保持语法可读优先；ide 档允许更复杂的实现。

@@ -48,7 +48,7 @@
 (setq display-line-numbers-type t)
 
 ;; IDEA New UI 把主菜单收进顶栏汉堡按钮，不留 GTK 菜单栏和工具栏。
-;; 文件标签用 tab-line，紧挨在顶栏下面。minimal/standard 档保留菜单栏。
+;; 文件标签用 tab-line，紧挨在顶栏下面。其余档沿用 early-init 的默认（不显示菜单栏）。
 (menu-bar-mode -1)
 (tool-bar-mode -1)
 
