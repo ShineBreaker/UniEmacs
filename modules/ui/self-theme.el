@@ -91,9 +91,10 @@
 (defvar self:font-family)
 
 ;; 持久化状态目录由 core/self-lib.el 定义；系统深浅色变量由内置 frame.el
-;; 定义（Emacs 31+，Android 会设）。
+;; 定义（Emacs 31+，Android 会设；旧版给 nil 默认值避免虚空变量）。
 (defvar self:var-directory)
-(defvar toolkit-theme)
+(defvar toolkit-theme nil)
+(defvar toolkit-theme-set-functions nil)
 
 
 ;;; ─── 基础尺寸与行号策略 ──────────────────────────────────────────────

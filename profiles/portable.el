@@ -65,7 +65,7 @@
 ;; · self-markdown    触屏 Markdown 阅读视图。
 ;; · self-dashboard   欢迎屏窄屏视觉层，依赖 self-touch / self-org /
 ;;                     self-help-zh。
-;; · self-bar         触屏功能栏，Requires 里列了 self-org，故排其后。
+;; · self-bar         触屏功能栏，Requires 列了 self-org 与 self-dashboard，故排其后。
 ;; · self-reading     触屏阅读器（nov），依赖 self-ui-touch。
 ;; · self-misc        性能面板与状态页，依赖 self-dashboard 与 self-org。
 

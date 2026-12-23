@@ -108,7 +108,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-modeline.el | `self/modeline--tooltip-hide` | tty | 终端 tooltip 清理特化 |
 | self-help-zh.el | which-key 触屏覆盖 `when` | android | 触屏 which-key 布局 |
 | self-dashboard.el | `self/dashboard--icon` | gui | 图形 NF 图标，tty 空串 |
-| self-dashboard.el | `self/dashboard--nav-buttons` | gui, android | 导航按钮按显示/触屏取舍 |
+| self-dashboard.el | `self/dashboard--nav-buttons` | gui, android | 桌面四钮 vs 移动端新笔记/收件箱/议程/笔记四钮 |
 | self-dashboard.el | `self/dashboard-insert-permission-notice` | android | 存储权限未授予时的警示行 |
 | self-dashboard.el | `self/dashboard--line-width` | gui, tty | 像素量法 vs 终端列宽校正 |
 | self-dashboard.el | `self/dashboard--decorate-headings` | android | 触屏标题装饰 |
@@ -121,10 +121,10 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 |------|------|------|----------|
 | self-ui-touch.el | 字体 `let`（font-spec） | gui | 图形帧才设 Maple Mono NF CN |
 | self-ui-touch.el | auto-save-visited `when` | android | 触屏定期真保存（FUSE 直写、无 #file# 垃圾） |
-| self-touch.el | Android 触屏特化 `when` | android | 默认落点共享存储根等 |
+| self-touch.el | Android 触屏特化 `when` | android | 默认落点共享存储根、标题双击折叠绑定等 |
 | self-misc.el | server-start `when` | android | Android 起 emacsclient server |
 | self-glyph.el | `self/glyph-nf-p` | gui, tty | NF 字形降级判定（tty 由 `UNI_EMACS_NF_TTY=1` 开） |
-| self-bar.el | tool-bar 安装 `when` | android | 触屏工具栏 + 套主题后整条重装 |
+| self-bar.el | tool-bar 安装 `when` | android | 基础/org 笔记两套上下文工具栏 + 套主题后整条重装 |
 
 ### org
 
@@ -132,6 +132,8 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 |------|------|------|----------|
 | self-org.el | `self/org--toggle-link-previews` | gui | 逐帧链接预览开关 |
 | self-org.el | `self/org-capture--roam-file` | android | 触屏 capture 落点 |
+| self-org.el | `self/org--install-capture-templates` | android | Android 只保留隐藏 kq/kp 模板；桌面保留完整模板 |
+| self-org.el | `self/new-note` / `self/inbox-open` 内键盘拉起 `when` | android | 触屏直达后主动拉起虚拟键盘 |
 | self-org.el | org-protocol `when` | android | 空闲加载 + server 侧 advice |
 | self-org.el | `self/org-modern--apply-display` | tty | 终端 org-modern 星号/表格降级 |
 | self-org.el | 触屏面板 `when` | android | 确认面板整块按平台守卫 |

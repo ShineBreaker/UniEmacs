@@ -125,12 +125,13 @@
   "唤出本操作面板的 org buffer（动作执行的目标），仅在面板 buffer 内有效。")
 (make-variable-buffer-local 'self/org-actions--source)
 
-(defvar org-capture-templates)  ; org-capture.el（模板在其加载后设置）
+(declare-function org-mode "org")
 (declare-function org-agenda-files "org-agenda")
+(defvar org-capture-templates)  ; org-capture.el（模板在其加载后设置）
 
 ;; self-agenote 在本模块之后加载（见 Commentary「模板装配与加载顺序」），
 ;; 它把经验卡模板放进这个变量，本模块装配总表时接在通用模板之后。
-(defvar self/agenote-capture-templates
+(defvar self/agenote-capture-templates nil
   "agenote 经验卡 capture 模板表（由 self-agenote.el 赋值）。")
 
 ;; ─── 目录骨架 ──────────────────────────────────────────────────────
@@ -157,6 +158,48 @@
 ;; 推迟到空闲：Android 上 org 根在 FUSE 共享存储，启动期同步 stat/列目录会
 ;; 阻塞首屏；议程与 capture 入口各自已调用 ensure，用户抢先操作也不缺目录。
 (run-with-idle-timer 1 nil #'self/org--ensure-agenda-file)
+
+;; ─── 新笔记与收件箱：直接进入编辑（无模板选择） ──────────────────
+
+(defun self/org--new-note-file ()
+  "返回新笔记的唯一文件路径（roam 目录下时间戳命名）。"
+  (let* ((base (format-time-string "%Y%m%d-%H%M%S"))
+         (dir self:org-roam-directory)
+         (file (expand-file-name (concat base ".org") dir))
+         (n 2))
+    (while (file-exists-p file)
+      (setq file (expand-file-name (format "%s-%d.org" base n) dir)
+            n (1+ n)))
+    file))
+
+;; Platform: android
+(defun self/new-note (&rest _)
+  "新建空白笔记并直接开始写。
+在 `self:org-roam-directory' 下创建唯一时间戳 org 文件，不预填模板；
+Android 下拉起系统软键盘。交互命令：M-x self/new-note / 仪表盘「新笔记」。"
+  (interactive)
+  (self/org--ensure-directories)
+  (find-file (self/org--new-note-file))
+  (unless (derived-mode-p 'org-mode)
+    (org-mode))
+  (goto-char (point-min))
+  (when self:android-p
+    (self/touch-show-keyboard)))
+
+;; Platform: android
+(defun self/inbox-open (&rest _)
+  "打开收件箱并定位到末尾，直接续写。
+Android 下拉起系统软键盘。交互命令：M-x self/inbox-open / 仪表盘「收件箱」。"
+  (interactive)
+  (self/org--ensure-directories)
+  (find-file self:org-inbox-file)
+  (unless (derived-mode-p 'org-mode)
+    (org-mode))
+  (goto-char (point-max))
+  (unless (or (bobp) (bolp))
+    (insert "\n"))
+  (when self:android-p
+    (self/touch-show-keyboard)))
 
 ;; ─── Org 排版基础设置 ──────────────────────────────────────────────
 ;;
@@ -249,7 +292,7 @@
 %?")
   "长期笔记与双向关联知识。")
 
-;; 隐藏模板（抓笔记面板过滤）：不弹 buffer 不等输入，直接完成。
+;; 隐藏模板（不经面板，供工具栏速存与协议分享直调）：不弹 buffer 不等输入，直接完成。
 (defconst self:org-capture-tpl-clip
   '("kq" "剪贴板速存" entry
     (file self:org-inbox-file)
@@ -302,20 +345,22 @@ Android 上先拉起软键盘：触屏没有物理键盘，read-string 不主动
   "`org-capture-after-finalize-hook' 回调：清理本次 capture 的临时状态。"
   (setq self/org-capture--roam-title nil))
 
+;; Platform: android
 (defun self/org--install-capture-templates ()
   "把本模块与 self-agenote 的模板装配进 `org-capture-templates'。
-通用模板在前、经验卡模板在后，org-capture 的模板选择菜单按此顺序显示。
+桌面档通用模板在前、经验卡模板在后，org-capture 的模板选择菜单按此顺序显示；
+Android 档只保留无输入环节的隐藏模板（剪贴板速存、协议分享）。
 整表赋值（而非逐条 add-to-list）故本函数幂等：self-agenote 在本模块之后
 加载，装配完自己的三张卡会再调一次刷新整表，顺序依旧、条目不重复。"
   (self/org--ensure-directories)
-  (setq org-capture-templates
-        (append
-         (list self:org-capture-tpl-inbox
-               ;; kd / ke 的目标在每次采集时求值（目录可能刚被建好），
-               ;; 故传函数而非定义时的常量路径。
-               '("kd" "带日期任务 (agenda)" entry
-                 (file self/org-capture--agenda-file)
-                 "
+  (let* ((hidden (list self:org-capture-tpl-clip self:org-capture-tpl-protocol))
+         (visible
+          (list self:org-capture-tpl-inbox
+                ;; kd / ke 的目标在每次采集时求值（目录可能刚被建好），
+                ;; 故传函数而非定义时的常量路径。
+                '("kd" "带日期任务 (agenda)" entry
+                  (file self/org-capture--agenda-file)
+                  "
 * TODO %?
 SCHEDULED: %^t
 :PROPERTIES:
@@ -323,19 +368,21 @@ SCHEDULED: %^t
 :END:
 %i
 ")
-               '("ke" "日程事件 (agenda)" entry
-                 (file self/org-capture--agenda-file)
-                 "
+                '("ke" "日程事件 (agenda)" entry
+                  (file self/org-capture--agenda-file)
+                  "
 * %?
 :PROPERTIES:
 :CREATED: %U
 :END:
 %i
 ")
-               self:org-capture-tpl-roam
-               self:org-capture-tpl-clip
-               self:org-capture-tpl-protocol)
-         self/agenote-capture-templates))
+                self:org-capture-tpl-roam))
+         (templates
+          (if self:android-p
+              hidden
+            (append visible hidden self/agenote-capture-templates))))
+    (setq org-capture-templates templates))
   (add-hook 'org-capture-after-finalize-hook
             #'self/org-capture--clear-state))
 
@@ -545,7 +592,7 @@ self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语
 
 ;; ─── 触屏：org 操作面板与议程提醒（Android 分支）────────────────────
 ;; org 高频动作（TODO/排程/折叠/移动/clock）在纯触屏下无键位可达，
-;; 复用抓笔记面板模式集中触达。面板同窗替换 org buffer，唤出时记录
+;; 复用触屏确认面板模式集中触达。面板同窗替换 org buffer，唤出时记录
 ;; 源 buffer；动作埋掉面板显式切回再执行命令（不靠 buffer-list 顺序）。
 ;;
 ;; 整块按平台守卫：这两节依赖 self-ui-touch 的 mode-line 按钮表与
@@ -576,7 +623,10 @@ self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语
     "Org操作" "org 上下文操作面板。")
 
   (defconst self/org-actions--layout
-    '((("TODO 循环" . org-todo) ("排程" . org-schedule) ("截止" . org-deadline))
+    '((("新笔记" . self/new-note) ("收件箱" . self/inbox-open))
+      (("TODO 循环" . org-todo) ("排程" . org-schedule) ("截止" . org-deadline))
+      (("开始计时" . org-clock-in) ("停止计时" . org-clock-out)
+       ("跳到计时" . org-clock-goto))
       (("插同级标题" . org-insert-heading)
        ("上移" . org-metaup) ("下移" . org-metadown))
       (("升级" . org-metaleft) ("降级" . org-metaright)

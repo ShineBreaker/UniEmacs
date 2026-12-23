@@ -13,8 +13,9 @@
 ;; · 全局命令按钮 → 官方 tool-bar（self-bar.el 安装，底部）
 ;; · buffer/窗口控制 → mode-line（self-ui-touch.el）
 ;;
-;; 本模块还提供两处供其他模块复用的触屏基建：widget 是/否确认面板
-;; `self/touch-confirm'（替代键盘 y-or-n）与 dired 触屏改造。
+;; 本模块还提供供其他模块复用的触屏基建：widget 是/否确认面板
+;; `self/touch-confirm'（替代键盘 y-or-n）、dired 触屏改造与标题双击折叠
+;; 处理器 `self/touch-mouse-1'（org / outline 标题行切换子树）。
 ;;
 ;; 加载顺序：本模块必须先于 self-org——org 的操作面板直接
 ;; `define-derived-mode' 自 `self/touch-confirm-mode'。反向的
@@ -110,6 +111,91 @@ org 跳过：其「作 选」钮组由 self-org 的 org-mode-hook 一并注入
 ;; org ← outline ← text、markdown/gfm ← text、配置等代码 ← prog
 (add-hook 'text-mode-hook #'self/expreg--setup-mode-line)
 (add-hook 'prog-mode-hook #'self/expreg--setup-mode-line)
+
+;; ─── 标题折叠：双击/连点切换（org / outline 通用） ────────────────
+;; 触屏点击由 touch-screen.el 合成为 mouse-1 事件；点击计数不可靠时
+;; 再用同标题行的短间隔连点作为兜底，不改动普通文本的点选与选词。
+
+(declare-function org-fold-folded-p "org-fold")
+(declare-function org-at-heading-p "org")
+(declare-function org-fold-show-subtree "org-fold")
+(declare-function org-fold-hide-subtree "org-fold")
+(declare-function org-cycle-global "org")
+(declare-function outline-on-heading-p "outline")
+(declare-function outline-toggle-children "outline")
+(declare-function mouse-set-point "mouse")
+
+(defcustom self/touch-double-tap-seconds 0.5
+  "标题行两次点击合并为双击的最大间隔（秒）。"
+  :type 'number
+  :group 'self)
+
+(defvar-local self/touch--last-click nil
+  "本 buffer 上一次点击记录：(buffer 行首 时间)。")
+
+(defun self/touch--foldable-heading-p (pos)
+  "POS 是否位于可折叠标题行（org 或 outline-minor-mode）。"
+  (save-excursion
+    (goto-char pos)
+    (cond
+     ((derived-mode-p 'org-mode) (org-at-heading-p))
+     ((or (derived-mode-p 'outline-mode)
+          (bound-and-true-p outline-minor-mode))
+      (outline-on-heading-p))
+     (t nil))))
+
+(defun self/touch-toggle-fold-at (pos)
+  "切换 POS 处标题的折叠状态；非折叠标题行返回 nil。
+org 按 `org-fold-folded-p' 判断当前是否折叠，展开/收起整个子树；
+outline 模式切换子节点。"
+  (interactive "d")
+  (when (self/touch--foldable-heading-p pos)
+    (save-excursion
+      (goto-char pos)
+      (beginning-of-line)
+      (cond
+       ((derived-mode-p 'org-mode)
+        (if (org-fold-folded-p (line-end-position))
+            (org-fold-show-subtree)
+          (org-fold-hide-subtree)))
+       ((or (derived-mode-p 'outline-mode)
+            (bound-and-true-p outline-minor-mode))
+        (outline-toggle-children))))
+    t))
+
+(defun self/touch-fold-dwim ()
+  "折叠/展开当前位置的标题；不在标题上时 org 走全局折叠循环。"
+  (interactive)
+  (unless (self/touch-toggle-fold-at (point))
+    (if (derived-mode-p 'org-mode)
+        (org-cycle-global)
+      (message "当前位置不可折叠"))))
+
+(defun self/touch-mouse-1 (event)
+  "触屏/鼠标点击 EVENT：标题行双击切换折叠，其余保留点选与选词。"
+  (interactive "e")
+  (let* ((pos (posn-point (event-start event)))
+         (line (save-excursion (goto-char pos) (line-beginning-position)))
+         (now (float-time))
+         (last self/touch--last-click)
+         (double-p (or (> (event-click-count event) 1)
+                       (and last
+                            (eq (current-buffer) (nth 0 last))
+                            (= line (nth 1 last))
+                            (< (- now (nth 2 last))
+                               self/touch-double-tap-seconds)))))
+    (if (and double-p (self/touch--foldable-heading-p pos))
+        (progn
+          (setq self/touch--last-click nil)
+          (self/touch-toggle-fold-at pos)
+          (deactivate-mark t))
+      (setq self/touch--last-click (list (current-buffer) line now))
+      (mouse-set-point event double-p))))
+
+(defun self/touch--fold-click-setup ()
+  "buffer 局部绑定标题折叠点击处理器（幂等）。"
+  (local-set-key [mouse-1] #'self/touch-mouse-1)
+  (local-set-key [double-mouse-1] #'self/touch-mouse-1))
 
 ;; ─── 触屏确认面板（widget 是/否，替代键盘 y-or-n） ─────────────────
 
@@ -360,6 +446,10 @@ org 跳过：其「作 选」钮组由 self-org 的 org-mode-hook 一并注入
                    Info-mode-hook help-mode-hook
                    org-agenda-mode-hook dired-mode-hook))
     (add-hook hook #'self/touch-no-keyboard))
+  ;; 标题行双击/连点切换折叠；普通点选与选词仍走 mouse-set-point。
+  (add-hook 'text-mode-hook #'self/touch--fold-click-setup)
+  (add-hook 'prog-mode-hook #'self/touch--fold-click-setup)
+  (add-hook 'org-mode-hook #'self/touch--fold-click-setup)
 
   ;; dired tap 文件名（转 mouse-2）默认 other-window 打开会分屏，
   ;; 改为当前窗打开（目录同理）

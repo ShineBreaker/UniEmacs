@@ -13,12 +13,13 @@ Android 原生 Emacs（GNU Emacs 30.2+，包名 `org.gnu.emacs`）上的部署�
 
 纯触屏交互，组件用官方分层：
 
-- **tool-bar**（底部，官方）承载全局命令——[修饰键栏开关] 打开/保存/复制/粘贴/剪切/搜索/深浅主题/配置文件夹(dired)/仪表盘，共 10 钮；撤销/重做走 modbar 的 `C-z` / `C-S-z`。图标为 [Papirus](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) symbolic 矢量 SVG（加载时按深浅主题重着色直渲，无 librsvg 构建回退中灰 PNG 兜底；`just icons` 幂等重建，上游 GPL-3.0，来源见 `data/icons/README.md`；复制剪切有选区作用于选区、无选区作用于当前行）。
+- **tool-bar**（底部，官方）按 buffer 上下文切换两套按钮：基础栏（仪表盘/其他 buffer）12 钮 = 修饰键栏开关、新笔记、主页、打开、保存、复制、粘贴、剪切、搜索、深浅主题、配置文件夹(dired)、剪贴板速存；org 笔记栏 12 钮 = 修饰键栏开关、新笔记、主页、保存、撤销、重做、复制、粘贴、剪切、搜索、文档内导航（大纲/章节）、折叠/展开当前标题。图标为 [Papirus](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) symbolic 矢量 SVG（加载时按深浅主题重着色直渲，无 librsvg 构建回退中灰 PNG 兜底；`just icons` 幂等重建，上游 GPL-3.0，来源见 `data/icons/README.md`；复制剪切有选区作用于选区、无选区作用于当前行；撤销/重做在笔记栏有独立钮，modbar 的 `C-z`/`C-S-z` 同样可用）。
 - **modifier-bar**（官方）承载修饰键（tap 后下一个输入带修饰）。
 - **mode-line** 承载命令入口与 buffer/窗口控制——命 执行任意命令（M-x，触屏下先唤出虚拟键盘；dired 下隐藏，给文件操作钮留宽）、寻 文档内导航、» which-key 翻页、换 切换缓冲区、✕ 关闭当前 buffer 及其窗口（仅剩主窗时只关 buffer）。
-- **org buffer 局部钮**——「作」（操作面板：TODO/排程/截止/插标题/移动/升降级/折叠/Clock/跳转/标签/链接）与「选」（expreg 语义扩选，连点 词→句→段 逐级扩大）；其余 text/prog buffer 同样带「选」。
+- **org buffer 局部钮**——「作」（操作面板：新笔记/收件箱/TODO/排程/截止/计时/插标题/移动/升降级/折叠/跳转/标签/链接）与「选」（expreg 语义扩选，连点 词→句→段 逐级扩大）；其余 text/prog buffer 同样带「选」。
+- **折叠双击**——org（及 outline）标题行双击/短间隔连点两下切换子树展开与收起；普通正文双击仍按原有选词行为，点击链接/按钮不走此路径。
 - **补全列表**（M-x/找文件/consult）——候选可直接点选（vertico-mouse，tap=选中，tap 输入区照常唤键盘）。
-- **仪表盘**（启动首屏）——braille 点阵 banner + navigator 入口 [抓笔记] [议程] [Roam 笔记]；最近文件按目录首字母缩写显示、本周日程、最近 Roam 笔记，条目直接点按打开。
+- **仪表盘**（启动首屏）——braille 点阵 banner + navigator 四入口 [新笔记] [收件箱] [议程] [笔记]；「新笔记」在 roam/ 新建空白 org 文件并直接进入编辑（不弹抓笔记模板面板，Android 自动拉起键盘）；「收件箱」打开 inbox.org 定位末尾续写；最近文件按目录首字母缩写显示、本周日程、最近 Roam 笔记（无 `#+title:` 时取首个非空正文行作标题），条目直接点按打开。
 
 ## 1. APK 选择
 
@@ -122,7 +123,7 @@ M-x org-roam-db-sync   ; 从 org 文件重建 db（db 在缓存区，不随 Sync
 (self/perf-report)               ; 关键路径耗时实测（列笔记目录/仪表盘首屏数据）
 ```
 
-行为回归（2026-09 改进轮）：
+行为回归：
 
 - dashboard 点「搜」→ 默认检索目录应为 org 根而非共享存储根（后者全盘扫描分钟级）。
 - 编辑文件不保存直接切后台 ≥30s → 回来后文件已自动落盘（`auto-save-visited-mode`）。
@@ -135,6 +136,11 @@ M-x org-roam-db-sync   ; 从 org 文件重建 db（db 在缓存区，不随 Sync
 - modbar 依次点 Ctrl、z → 撤销一步（undo-only 到最早即停，不反向）；Ctrl+Shift+z → 重做。
 - org buffer → mode-line 出现「作」「选」两钮：「作」弹操作面板，点「TODO 循环」等直接作用于源 buffer；「选」在词上连点逐级扩选。
 - 「作」→「排程/截止」→ 弹出日期选择：日历 tap 与 `+3d`/`tomorrow` 式键盘输入都可用，任一能完成即算通过。
+- 仪表盘点「新笔记」→ 不出现抓笔记模板选择面板，直接进入空白 org buffer 并弹键盘；输入首行并保存后返回仪表盘，最近笔记显示该首行（无 `#+title:` 回退首行）。
+- 仪表盘点「收件箱」→ 打开 inbox.org 光标定位末尾并弹键盘，可直接续写；Android 档 `org-capture-templates` 不再注册可见的 `ki/kd/ke/kr` 模板，但工具栏「速」剪贴板速存（`kq`）与协议分享（`kp`）仍可直接落 inbox。
+- org 标题行双击/连点两下 → 子树展开，再次双击收起；普通正文双击仍选词；点击标题内链接/按钮行为不变。
+- org buffer 底部工具条切到笔记栏（含撤/重/纲/折 等 12 钮），仪表盘与其他 buffer 用基础栏（含新/家/开/存 等 12 钮）；点「家」回仪表盘后工具条自动切回基础栏；「折」切换当前标题或全局折叠；「纲」打开文档内导航；点「色」后两套工具条图标均按新主题色重着色。
+- 底部基础栏的「新」「家」入口在 org/仪表盘/文件 buffer 间切换后始终可用；org「作」面板与仪表盘提供新笔记/收件箱入口，面板还可用计时（开始/停止/跳转）按钮并保留原 TODO/排程/折叠/标签/链接操作。
 
 ## 8. 常见问题
 

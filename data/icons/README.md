@@ -20,6 +20,12 @@ tag `20260801` 的 24×24 symbolic 系列（单色、`ColorScheme-Text` CSS 变�
 | theme | status/night-light-symbolic |
 | config | places/folder-symbolic |
 | quick | actions/feather-zap-symbolic |
+| new | actions/document-new-symbolic |
+| home | actions/go-home-symbolic |
+| undo | actions/edit-undo-symbolic |
+| redo | actions/edit-redo-symbolic |
+| outline | actions/view-list-symbolic |
+| fold | actions/view-conceal-symbolic |
 
 另有一组 **modifier-bar 徽章** `mod-*.png`（168×96 描边文字徽章：
 Ctrl/Shift/Meta/Alt/Sup/Hyp/Tab/Esc，中灰、双主题通吃）——非 Papirus

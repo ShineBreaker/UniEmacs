@@ -123,7 +123,7 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | `self-modeline`  | standard, ide           | 桌面自研 modeline（缓存/分段/调度）              |
 | `self-tabline`   | standard, ide           | per-frame buffer 标签                            |
 | `self-windowing` | standard, ide           | display-buffer 路由、窗口面板布局                |
-| `self-dashboard` | standard, portable, ide | 欢迎屏（两端合并，平台段守卫）                   |
+| `self-dashboard` | standard, portable, ide | 欢迎屏（两端合并，平台段守卫；移动端新笔记/收件箱/议程/笔记入口） |
 | `self-help-zh`   | standard, portable, ide | 帮助系统/右键菜单/which-key 中文化（含触屏分页） |
 
 ### 5.3 `modules/touch/` —— 触屏层（portable 为主）
@@ -132,8 +132,8 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | --------------- | ------------------ | ------------------------------------------------------- |
 | `self-glyph`    | portable, standard, ide | 图标资产加载、NF 字形降级唯一入口                       |
 | `self-ui-touch` | portable           | 移动端 UI（mode-line 按钮、配色状态、Android 落盘兜底） |
-| `self-touch`    | portable           | 触屏交互（tap/选择/键盘联动、存储权限）                 |
-| `self-bar`      | portable           | tool-bar / modifier-bar 按钮管线                        |
+| `self-touch`    | portable           | 触屏交互（tap/选择/键盘联动、标题双击折叠、存储权限）   |
+| `self-bar`      | portable           | tool-bar 基础/org 笔记上下文按钮、modifier-bar 按钮管线 |
 | `self-markdown` | portable           | 触屏 markdown UX（桌面由 self-langs 管 markdown-mode）  |
 | `self-reading`  | portable           | nov/阅读辅助                                            |
 | `self-misc`     | portable           | Android 杂项（分享入库、agenda 提醒等）                 |
@@ -142,7 +142,7 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 
 | 模块           | 档位               | 内容                                    |
 | -------------- | ------------------ | --------------------------------------- |
-| `self-org`     | portable, standard, ide | org 基础、capture 模板装配、agenda 基线 |
+| `self-org`     | portable, standard, ide | org 基础、新笔记/收件箱直达、Android 隐藏模板装配、agenda 基线 |
 | `self-roam`    | portable, standard, ide | org-roam（Android 降额策略内守卫）      |
 | `self-agenote` | standard, ide           | agenote 知识库适配                      |
 

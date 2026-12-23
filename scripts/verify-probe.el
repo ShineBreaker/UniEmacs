@@ -40,10 +40,11 @@
         (load (expand-file-name "early-init.el" repo) nil t)
         (load (expand-file-name "init.el" repo) nil t)
 
-        ;; 1) 图标资产：tool-bar 10 键 + modifier-bar 8 徽章全部可解析
+        ;; 1) 图标资产：基础/笔记工具栏 16 键 + modifier-bar 8 徽章全部可解析
         ;;    （SVG 重着色 / PBM 徽章 / PNG 兜底回退链，见 self/icon-asset）
         (let ((missing nil))
-          (dolist (k '(modbar open save copy paste cut search theme config quick))
+          (dolist (k '(modbar new home open save copy paste cut search theme
+                        config quick undo redo outline fold))
             (unless (self/icon-asset (symbol-name k) nil self/bar-icon-height
                                      self/bar-icon-color-light)
               (push k missing)))
@@ -60,7 +61,8 @@
         ;;    反馈顺序反了）、图标高度契约、SVG 重着色按主题生效
         (self/bar--install)
         (let* ((bindings (cdr tool-bar-map))
-               (expected '(modbar open save copy paste cut search theme config quick))
+               (expected '(modbar new home open save copy paste cut search
+                            theme config quick))
                (keys (mapcar #'car bindings)))
           (unless (equal keys expected)
             (error "tool-bar 顺序异常: %S（期望 %S）" keys expected))
@@ -71,6 +73,13 @@
               (unless (equal self/bar-icon-height (image-property img :height))
                 (error "tool-bar %s 图标高度 %S（期望 %d）"
                        k (image-property img :height) self/bar-icon-height))))
+          (let* ((note-map (self/bar--build-map self/bar--note-buttons))
+                 (note-keys (mapcar #'car (cdr note-map)))
+                 (expected-note '(modbar new home save undo redo copy paste cut
+                                       search outline fold)))
+            (unless (equal note-keys expected-note)
+              (error "org 笔记工具栏顺序异常: %S（期望 %S）"
+                     note-keys expected-note)))
           (when (image-type-available-p 'svg)
             (dolist (color (list self/bar-icon-color-light self/bar-icon-color-dark))
               (let ((data (image-property
@@ -157,7 +166,68 @@
         (unless (fboundp 'expreg-expand)
           (error "expreg 未安装（autoload 未注册）"))
 
-        (message "VERIFY-PROBE-OK 图标 18/18、仪表盘数据、tool-bar 10 钮、dired 钮组收缩、which-key 兜底、mode-line 单次构造、权限警示静默、kp 模板、eww 接口、撤销键位/expreg 钮"))
+        ;; 11) 新笔记直达：唯一时间戳文件名、标题回退首行、折叠切换、桌面模板
+        (unless (and (fboundp 'self/new-note) (fboundp 'self/inbox-open)
+                     (fboundp 'self/dashboard-home) (fboundp 'self/touch-fold-dwim))
+          (error "新笔记/收件箱/主页/折叠命令未定义"))
+        (when (fboundp 'self/capture-menu)
+          (error "抓笔记模板选择面板应已移除"))
+        (let* ((dir (file-name-as-directory (make-temp-file "self-probe-notes" t)))
+               (self:org-roam-directory dir))
+          (unwind-protect
+              (let ((first (self/org--new-note-file)))
+                (unless (and (string-prefix-p dir first)
+                             (string-suffix-p ".org" first))
+                  (error "新笔记路径不在 roam 目录: %S" first))
+                (write-region "" nil first nil 'silent)
+                (let ((second (self/org--new-note-file)))
+                  (unless (not (equal first second))
+                    (error "新笔记文件名未去重: %S" first)))
+                (let ((buf (find-file-noselect first)))
+                  (unwind-protect
+                      (with-current-buffer buf
+                        (unless (derived-mode-p 'org-mode)
+                          (error "新笔记未进入 org-mode")))
+                    (kill-buffer buf))))
+            (delete-directory dir t)))
+        (let ((file (make-temp-file "self-probe-note" nil ".org")))
+          (unwind-protect
+              (progn
+                (with-temp-file file (insert "* 首行标题\n正文\n"))
+                (unless (equal (self/dashboard--note-title file) "首行标题")
+                  (error "笔记标题未回退首行: %S"
+                         (self/dashboard--note-title file)))
+                (with-temp-file file (insert "#+title: 标题行\n\n正文\n"))
+                (unless (equal (self/dashboard--note-title file) "标题行")
+                  (error "笔记标题未取 #+title: %S"
+                         (self/dashboard--note-title file))))
+            (delete-file file)))
+        (require 'org)
+        (with-temp-buffer
+          (org-mode)
+          (insert "* 第一章\n正文\n** 子节\n子内容\n")
+          (goto-char (point-min))
+          (search-forward "第一章")
+          (goto-char (match-beginning 0))
+          (org-fold-hide-subtree)
+          (unless (org-fold-folded-p (line-end-position))
+            (error "折叠测试初始隐藏失败"))
+          (unless (self/touch-toggle-fold-at (point))
+            (error "折叠切换未命中标题行"))
+          (when (org-fold-folded-p (line-end-position))
+            (error "双击折叠未展开子树"))
+          (self/touch-toggle-fold-at (point))
+          (unless (org-fold-folded-p (line-end-position))
+            (error "再次切换未收起子树")))
+        (let ((templates (and (fboundp 'self/org--install-capture-templates)
+                              (progn
+                                (require 'org-capture)
+                                org-capture-templates))))
+          (dolist (key '("ki" "kd" "ke" "kr" "kq" "kp"))
+            (unless (assoc key templates)
+              (error "桌面 org-capture-templates 缺少 %s" key))))
+
+        (message "VERIFY-PROBE-OK 图标 24/24、仪表盘数据、tool-bar 基础12/笔记12 钮、dired 钮组收缩、which-key 兜底、mode-line 单次构造、权限警示静默、kp 模板、eww 接口、撤销键位/expreg 钮、新笔记/折叠/标题、桌面模板"))
     (error
      (message "VERIFY-PROBE-FAIL %s" (error-message-string err))
      (kill-emacs 1))))

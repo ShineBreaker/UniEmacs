@@ -110,10 +110,6 @@
   '((t :inherit font-lock-keyword-face :weight bold))
   "盲文 logo（主题关键词单色）。" :group 'self)
 
-(defface self/dashboard-hero
-  '((t :weight bold :height 1.5))
-  "抓笔记面板大标题。" :group 'self)
-
 (defface self/dashboard-subtitle
   '((t :inherit font-lock-doc-face :height 0.9))
   "仪表盘问候行。" :group 'self)
@@ -143,6 +139,8 @@
 (declare-function self/glyph "self-glyph")
 (declare-function self/org--ensure-directories "self-org")
 (declare-function self/org--ensure-agenda-file "self-org")
+(declare-function self/new-note "self-org")
+(declare-function self/inbox-open "self-org")
 (declare-function self/touch-show-keyboard "self-touch")
 (declare-function self/android-storage-granted-p "self-touch")
 (declare-function self/android-request-storage-access "self-touch")
@@ -420,13 +418,32 @@ projects 等）icon 由插件 pcase hardcode 先插，自绘段（recents/roam�
 ;; 条目显示文件头 #+title:（时间戳文件名无信息量），缺失回退文件名。
 
 (defun self/dashboard--note-title (file)
-  "笔记 FILE 头部 #+title: 的值，缺失或读取失败回退文件名。
-只读首 4KB，N 个条目启动期一次性开销可忽略。"
+  "笔记 FILE 的显示标题：优先 #+title:，否则取首个非空正文行，最后回退文件名。
+空模板新笔记以首行内容出现在最近笔记列表。只读前 4KB，N 个条目开销可忽略。"
   (or (ignore-errors
         (with-temp-buffer
           (insert-file-contents file nil 0 4096)
+          (goto-char (point-min))
           (when (re-search-forward "^#\\+title:[ \t]*\\(.*\\)" nil t)
-            (string-trim (match-string 1)))))
+            (let ((title (string-trim (match-string 1))))
+              (unless (string-empty-p title)
+                title)))))
+      (ignore-errors
+        (with-temp-buffer
+          (insert-file-contents file nil 0 4096)
+          (goto-char (point-min))
+          (let (line)
+            (while (and (not line) (not (eobp)))
+              (let ((text (string-trim
+                           (buffer-substring-no-properties
+                            (line-beginning-position)
+                            (line-end-position)))))
+                (when (and (not (string-empty-p text))
+                           (not (string-prefix-p "#+" text))
+                           (not (string-prefix-p ":" text)))
+                  (setq line (replace-regexp-in-string "\\`[ \t*]+" "" text))))
+              (forward-line 1))
+            line)))
       (file-name-nondirectory file)))
 
 (defun self/dashboard--recent-roam-files (n)
@@ -541,8 +558,8 @@ org 目录回退到私有目录）返回空表，让调用方显示「暂无文�
 (defun self/dashboard--nav-buttons ()
   "返回 navigator 按钮数据表：(图标 标题 帮助 动作) 四元组列表。
 宽屏图形 frame（非 Android）走桌面端四枚（计时 / 书签 / 知识库 / 快捷键，
-图标用 nerd-icons 渲染），其余（Android 触屏、窄屏、纯 tty）走移动端三枚
-（抓笔记 / 议程 / 笔记，纯文本图标走 `self/glyph' 的 tty 回退）。
+图标用 nerd-icons 渲染），其余（Android 触屏、窄屏、纯 tty）走移动端四枚
+（新笔记 / 收件箱 / 议程 / 笔记，纯文本图标走 `self/glyph' 的 tty 回退）。
 COMMAND 是命令符号，而 widget 以 (widget EVENT) 两参调用它，所以这些命令
 都用 &rest 兜底参数；图标在求值时就渲染成字符串，插件直接拿去当按钮文字。"
   (if (and (display-graphic-p) (not self:android-p))
@@ -559,8 +576,10 @@ COMMAND 是命令符号，而 widget 以 (widget EVENT) 两参调用它，所以
        (list (self/dashboard-button-icon "nf-oct-question") "快捷键"
              "快捷键帮助 (F1 ?)"
              #'self/dashboard-show-shortcuts))
-    `((,(self/glyph "\uF0E7" "") "抓笔记" "选择模板快速捕获"
-       self/capture-menu)
+    `((,(self/glyph "\uF067" "+") "新笔记" "新建空白笔记并直接开始写"
+       self/new-note)
+      (,(self/glyph "\uF01C" "收") "收件箱" "打开收件箱直接续写"
+       self/inbox-open)
       (,(self/glyph "\uF133" "") "议程" "本周日程"
        (lambda (&rest _)
          (require 'org-agenda)
@@ -619,51 +638,6 @@ COMMAND 是命令符号，而 widget 以 (widget EVENT) 两参调用它，所以
       (dashboard-center-text beg (point)))
     (insert "\n")))
 
-;; ─── 抓笔记：触屏模板选择面板 ───────────────────────────────────────
-;; org-mks（*Org Select*）以 `read-key-exclusive' 读键盘字符，tap 事件
-;; 无法选中且每次触摸触发一轮重绘，触屏上不可用；改 widget 按钮直达。
-
-(defvar self/capture-menu-mode-map
-  (let ((map (make-sparse-keymap)))
-    (define-key map [mouse-1] #'widget-button-click)
-    (define-key map (kbd "<touchscreen-begin>") #'widget-button-click)
-    map))
-
-(define-derived-mode self/capture-menu-mode special-mode "抓笔记"
-  "触屏 capture 模板选择面板。"
-  (setq-local touch-screen-display-keyboard nil))
-
-(defun self/capture--open (keys)
-  "返回调 org-capture 模板 KEYS 的 widget action：当前窗显示并唤起键盘。"
-  (lambda (&rest _)
-    (require 'org-capture)
-    ;; org 默认 split 显示 CAPTURE buffer，单窗机强制占当前窗
-    (let ((display-buffer-overriding-action '((display-buffer-same-window))))
-      (org-capture nil keys))
-    (self/touch-show-keyboard)))
-
-(defun self/capture-menu (&rest _)
-  "打开触屏友好的抓笔记模板选择面板（条目取自 `org-capture-templates'）。"
-  (interactive)
-  (require 'org-capture)
-  (switch-to-buffer (get-buffer-create "*抓笔记*"))
-  (self/capture-menu-mode)
-  (let ((inhibit-read-only t))
-    (erase-buffer)
-    (insert (propertize "  选择抓笔记模板\n\n" 'face 'self/dashboard-hero))
-    ;; 过滤 :immediate-finish 隐藏模板（如剪贴板速存，无输入环节）
-    (dolist (entry (seq-remove (lambda (e) (memq :immediate-finish e))
-                               org-capture-templates))
-      (widget-create 'item
-                     :tag (concat " " (nth 1 entry) " ")
-                     :action (self/capture--open (car entry))
-                     :button-face 'self/dashboard-button
-                     :mouse-face 'highlight
-                     :button-prefix " "
-                     :button-suffix " "
-                     :format "%[%t%]")
-      (insert "\n"))
-    (goto-char (point-min))))
 
 ;; ─── 渲染窗口定位与重绘 ────────────────────────────────────────────
 ;;
@@ -925,6 +899,15 @@ agenda 渲染走 `org-map-entries',先确保惰性加载的 org 就绪。渲染�
     (self/dashboard--decorate-headings)
     (setq self/dashboard--rendered-width (window-body-width))
     buffer))
+
+(defun self/dashboard-home ()
+  "打开/刷新笔记主页（仪表盘）；供工具栏「家」钮使用。"
+  (interactive)
+  (require 'org-agenda)
+  (dashboard-open)
+  (self/dashboard--decorate-headings)
+  (setq self/dashboard--rendered-width (window-body-width))
+  (force-mode-line-update t))
 
 ;; ─── 尺寸防抖与重绘自愈 ────────────────────────────────────────────
 
