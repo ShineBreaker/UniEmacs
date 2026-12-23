@@ -172,7 +172,6 @@ icons:
         "paste actions/edit-paste"          "cut actions/edit-cut"
         "search actions/edit-find"          "theme status/night-light"
         "config places/folder"              "quick actions/feather-zap"
-        "new actions/document-new"           "home actions/go-home"
         "undo actions/edit-undo"             "redo actions/edit-redo"
         "outline actions/view-list"          "fold actions/view-conceal"
     )

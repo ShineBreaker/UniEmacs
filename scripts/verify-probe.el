@@ -40,10 +40,10 @@
         (load (expand-file-name "early-init.el" repo) nil t)
         (load (expand-file-name "init.el" repo) nil t)
 
-        ;; 1) 图标资产：基础/笔记工具栏 16 键 + modifier-bar 8 徽章全部可解析
+        ;; 1) 图标资产：基础/笔记工具栏 14 键 + modifier-bar 8 徽章全部可解析
         ;;    （SVG 重着色 / PBM 徽章 / PNG 兜底回退链，见 self/icon-asset）
         (let ((missing nil))
-          (dolist (k '(modbar new home open save copy paste cut search theme
+          (dolist (k '(modbar open save copy paste cut search theme
                         config quick undo redo outline fold))
             (unless (self/icon-asset (symbol-name k) nil self/bar-icon-height
                                      self/bar-icon-color-light)
@@ -53,15 +53,21 @@
           (when missing
             (error "图标资产缺失: %S（跑 `just icons' 重建）" (nreverse missing))))
 
-        ;; 2) 仪表盘首屏数据：列笔记目录 + 读文件头 #+title:
+        ;; 2) 仪表盘首屏数据：列笔记目录 + 读文件头 #+title:；hero 紧凑 logo
+        ;;    固定为等宽 4 行（左侧，右侧两行文字按块宽补齐对齐）
         (self/dashboard--recent-roam-files 5)
+        (let ((logo self/dashboard--logo-small))
+          (unless (and (= (length logo) 4)
+                       (apply #'= (mapcar #'string-width logo)))
+            (error "仪表盘紧凑 logo 应为等宽 4 行: %S"
+                   (mapcar #'string-width logo))))
 
         ;; 3) tool-bar 安装（Android 启动时执行，桌面 init 不执行，显式跑
         ;;    一遍）。断言顺序（keymap 逆序存储，install 末尾反转，真机曾
         ;;    反馈顺序反了）、图标高度契约、SVG 重着色按主题生效
         (self/bar--install)
         (let* ((bindings (cdr tool-bar-map))
-               (expected '(modbar new home open save copy paste cut search
+               (expected '(modbar open save copy paste cut search
                             theme config quick))
                (keys (mapcar #'car bindings)))
           (unless (equal keys expected)
@@ -75,7 +81,7 @@
                        k (image-property img :height) self/bar-icon-height))))
           (let* ((note-map (self/bar--build-map self/bar--note-buttons))
                  (note-keys (mapcar #'car (cdr note-map)))
-                 (expected-note '(modbar new home save undo redo copy paste cut
+                 (expected-note '(modbar save undo redo copy paste cut
                                        search outline fold)))
             (unless (equal note-keys expected-note)
               (error "org 笔记工具栏顺序异常: %S（期望 %S）"
@@ -168,8 +174,8 @@
 
         ;; 11) 新笔记直达：唯一时间戳文件名、标题回退首行、折叠切换、桌面模板
         (unless (and (fboundp 'self/new-note) (fboundp 'self/inbox-open)
-                     (fboundp 'self/dashboard-home) (fboundp 'self/touch-fold-dwim))
-          (error "新笔记/收件箱/主页/折叠命令未定义"))
+                     (fboundp 'self/touch-fold-dwim))
+          (error "新笔记/收件箱/折叠命令未定义"))
         (when (fboundp 'self/capture-menu)
           (error "抓笔记模板选择面板应已移除"))
         (let* ((dir (file-name-as-directory (make-temp-file "self-probe-notes" t)))
@@ -227,7 +233,7 @@
             (unless (assoc key templates)
               (error "桌面 org-capture-templates 缺少 %s" key))))
 
-        (message "VERIFY-PROBE-OK 图标 24/24、仪表盘数据、tool-bar 基础12/笔记12 钮、dired 钮组收缩、which-key 兜底、mode-line 单次构造、权限警示静默、kp 模板、eww 接口、撤销键位/expreg 钮、新笔记/折叠/标题、桌面模板"))
+        (message "VERIFY-PROBE-OK 图标 22/22、仪表盘数据、tool-bar 基础10/笔记10 钮、dired 钮组收缩、which-key 兜底、mode-line 单次构造、权限警示静默、kp 模板、eww 接口、撤销键位/expreg 钮、新笔记/折叠/标题、桌面模板"))
     (error
      (message "VERIFY-PROBE-FAIL %s" (error-message-string err))
      (kill-emacs 1))))

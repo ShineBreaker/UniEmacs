@@ -5,11 +5,11 @@
 
 ;;; Commentary:
 ;; Profiles: portable
-;; Requires: self-glyph, self-ui-touch, self-touch, self-org, self-dashboard
+;; Requires: self-glyph, self-ui-touch, self-touch, self-org
 ;; Packages: 无
 ;;
-;; 移植自移动端配置。官方 tool-bar 承载两套上下文按钮：基础表（新/家/
-;; 开/存/剪贴板/搜索/主题/配置/速存）与 org 笔记表（撤/重/大纲/折叠）。
+;; 移植自移动端配置。官方 tool-bar 承载两套上下文按钮：基础表（开/存/
+;; 剪贴板/搜索/主题/配置/速存）与 org 笔记表（撤/重/大纲/折叠）。
 ;; 按钮表数据驱动，`self/bar--build-map' 生成 keymap；org buffer 用
 ;; buffer-local `tool-bar-map' 切到笔记表，切换 buffer 自动跟随。
 ;;
@@ -70,16 +70,12 @@
 (declare-function self/touch-cut "self-touch")
 (declare-function self/touch-search "self-touch")
 (declare-function self/touch-open-config "self-touch")
-(declare-function self/dashboard-home "self-dashboard")
-(declare-function self/new-note "self-org")
 (declare-function self/inbox-open "self-org")
 (declare-function self/touch-fold-dwim "self-touch")
 (declare-function self/mode-line-navigate "self-ui-touch")
 
 (defconst self/bar--base-buttons
   '((modbar "修" self/touch-toggle-modifier-bar "显示/隐藏修饰键栏")
-    (new "新" self/new-note "新建笔记并直接开始写")
-    (home "家" self/dashboard-home "回到笔记主页（仪表盘）")
     (open "开" self/touch-find-file "打开文件（默认共享存储根）")
     (save "存" self/save-buffer-and-recentf "保存并记录最近文件")
     (copy "复" self/touch-copy "复制选区/当前行")
@@ -93,8 +89,6 @@
 
 (defconst self/bar--note-buttons
   '((modbar "修" self/touch-toggle-modifier-bar "显示/隐藏修饰键栏")
-    (new "新" self/new-note "新建笔记并直接开始写")
-    (home "家" self/dashboard-home "回到笔记主页（仪表盘）")
     (save "存" self/save-buffer-and-recentf "保存并记录最近文件")
     (undo "撤" undo-only "撤销上一步")
     (redo "重" undo-redo "重做撤销的操作")

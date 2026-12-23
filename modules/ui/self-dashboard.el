@@ -84,8 +84,8 @@
 ;; ─── Android 窄屏自绘层 ─────────────────────────────────────────
 ;;
 ;; Android 上跑官方的 ASCII banner + 多段 items 排版会在约 40 列宽度里挤成
-;; 一团，故整条视觉层自绘：官方盲文 Emacs logo（30×14 块居中）+ 时段问候
-;; 与随机小句 + 日期/启动信息行；三枚 [] 按钮（括号 dim、内文 bold）；各段
+;; 一团，故整条视觉层自绘：紧凑盲文 Emacs logo（4×7 块放左）+ 右侧时段问候/
+;; 随机小句与日期/启动信息两行；四枚 [] 按钮（括号 dim、内文 bold）；各段
 ;; heading 短装饰线 + NF 图标夹标题、条目间空行（4+4）；footer 英文短名言
 ;; 随机；tty 无 NF 字形自动降级纯文本。`dashboard-startupify-list' 整条接管，
 ;; 官方 banner / navigator / footer 一律不参与。
@@ -148,7 +148,7 @@
 (declare-function project-switch-project "project")
 (declare-function nerd-icons-octicon "nerd-icons")
 (declare-function agenote-knowledge-browse "agenote")
-;; dashboard 2.x 的 API（自绘接管、盲文 logo、包计数）。1.8.0 没有这几个，
+;; dashboard 2.x 的 API（自绘接管、包计数）。1.8.0 没有这几个，
 ;; 沙箱里装的正是 1.8.0，故只做声明：值在真正的 2.x 里由包自己 defcustom，
 ;; 这里带值声明反而会把它顶成 nil。
 (declare-function dashboard-insert-items "dashboard")
@@ -156,7 +156,6 @@
 (declare-function org-clocking-p "org")
 (declare-function org-clock-goto "org-clock")
 (defvar dashboard-startupify-list)
-(defvar dashboard-banner-logo-braille)
 (defvar self:android-p)
 (defvar self:org-directory)
 (defvar self:org-roam-directory)
@@ -274,7 +273,14 @@ text property line-spacing 仅 GUI frame 生效,TTY 行高固定会忽略。"
   '("C-c o a" "C-x C-r" "C-x p p")
   "各标题行右缘显示的快捷键，顺序与 `dashboard-items' 一致。")
 
-;; ─── hero：盲文 logo + 问候 + 日期/启动信息 ─────────────────────────
+;; ─── hero：紧凑盲文 logo + 问候 + 日期/启动信息 ───────────────────
+
+(defconst self/dashboard--logo-small
+  '("⠀⣤⣶⣿⢶⣤⠀"
+    "⣼⣿⣄⠶⣾⣿⣧"
+    "⢻⣏⠰⠾⠿⣿⡟"
+    "⠀⠛⢿⣿⡾⠟⠀")
+  "hero 左侧紧凑盲文 logo（4 行 × 7 列，由上游 30×14 点阵缩小）。")
 
 (defconst self/dashboard--mottos
   '("今天也要 org-mode" "万物皆 buffer" "写下来就成功了一半"
@@ -303,28 +309,37 @@ text property line-spacing 仅 GUI frame 生效,TTY 行高固定会忽略。"
             (string-to-number (emacs-init-time)))))
 
 (defun self/dashboard-insert-hero ()
-  "hero 区：盲文 logo（块居中保持图形）+ 问候行 + 日期/启动信息行。
-问候 + 小句组合超 36 列时省略小句（窄屏防折行）。"
-  (insert "\n")
-  (let ((start (point)))
-    (insert (propertize
-             (with-temp-buffer
-               (insert-file-contents dashboard-banner-logo-braille)
-               (buffer-string))
-             'face 'self/dashboard-logo))
-    (dashboard-center-text start (point)))
-  (insert "\n")
-  (let* ((greet (self/dashboard--greeting))
+  "hero 区：左侧紧凑盲文 logo，右侧问候/小句与日期/启动信息两行。
+右侧放不下问候 + 小句时省略小句；整块按版心居中。"
+  (let* ((logo self/dashboard--logo-small)
+         (logo-width (apply #'max (mapcar #'string-width logo)))
+         (gap " ")
+         (available (- (self/dashboard--content-width) logo-width (string-width gap)))
+         (greet (self/dashboard--greeting))
          (motto (nth (random (length self/dashboard--mottos))
                      self/dashboard--mottos))
-         (line (format "%s · %s" greet motto)))
-    (dashboard-insert-center
-     (propertize (if (<= (string-width line) 36) line greet)
-                 'face 'self/dashboard-subtitle)))
-  (insert "\n")
-  (dashboard-insert-center
-   (propertize (self/dashboard--info-line) 'face 'self/dashboard-meta))
-  (insert "\n"))
+         (sub (let ((line (format "%s · %s" greet motto)))
+                (if (<= (string-width line) available) line greet)))
+         (meta (self/dashboard--info-line))
+         (rows (list (propertize (nth 0 logo) 'face 'self/dashboard-logo)
+                     (concat (propertize (nth 1 logo) 'face 'self/dashboard-logo)
+                             gap
+                             (propertize sub 'face 'self/dashboard-subtitle))
+                     (concat (propertize (nth 2 logo) 'face 'self/dashboard-logo)
+                             gap
+                             (propertize meta 'face 'self/dashboard-meta))
+                     (propertize (nth 3 logo) 'face 'self/dashboard-logo)))
+         (block-width (apply #'max (mapcar #'string-width rows))))
+    ;; 装饰层逐行按自身宽度居中，四行右侧补齐到同一块宽才能左缘对齐。
+    (setq rows (mapcar (lambda (row)
+                         (concat row
+                                 (make-string (- block-width (string-width row)) ?\s)))
+                       rows))
+    (insert "\n")
+    (let ((start (point)))
+      (insert (mapconcat #'identity rows "\n"))
+      (dashboard-center-text start (point)))
+    (insert "\n")))
 
 ;; ─── heading：中文标题 + NF 图标 + 两侧短装饰线 ─────────────────────
 ;; 标题直接用中文 buffer 文本：`dashboard--find-max-width' 按 buffer
@@ -899,15 +914,6 @@ agenda 渲染走 `org-map-entries',先确保惰性加载的 org 就绪。渲染�
     (self/dashboard--decorate-headings)
     (setq self/dashboard--rendered-width (window-body-width))
     buffer))
-
-(defun self/dashboard-home ()
-  "打开/刷新笔记主页（仪表盘）；供工具栏「家」钮使用。"
-  (interactive)
-  (require 'org-agenda)
-  (dashboard-open)
-  (self/dashboard--decorate-headings)
-  (setq self/dashboard--rendered-width (window-body-width))
-  (force-mode-line-update t))
 
 ;; ─── 尺寸防抖与重绘自愈 ────────────────────────────────────────────
 
