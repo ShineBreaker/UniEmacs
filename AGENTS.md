@@ -10,15 +10,13 @@ UniEmacs 是一份跨桌面与手机的统一 Emacs 配置：单一代码库、�
 
 **文档与代码冲突时以代码为准**：When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code.（当仓库文档与现有代码不一致时，以现有代码采用的约定为准，并在最终回复中逐条指出发现的每一处文档与代码的不一致。）文档会过时，代码是运行着的真相；发现不一致先按代码约定行事，再逐条上报，不要照文档改坏代码。
 
-## 1. 环境管理（direnv / Guix）
+## 1. 环境管理与前端探测
 
-- 一律使用 direnv 管理开发环境；`manifest.scm` 是环境的唯一声明源，新增工具/依赖先改 manifest。
-- `.envrc` 由 denv 托管（`use guix`），不要手工改写其托管区块。
-- 新克隆仓库先 `direnv allow`（或 `denv load`）再工作。
-- **工作前先勘察前端**：本配置同时兼容 GNU Emacs 与 Neomacs，两者的命令名、daemon socket 与 batch 语义不同，动手前先确认当前环境跑的是哪一个：
-  - 命令入口：`command -v emacs` / `command -v neomacs`。Guix 双装时两者都存在，不能只看命令存在与否。
-  - 运行中的 daemon：`ls "$XDG_RUNTIME_DIR/emacs/"`（GNU 为 `server`，Neomacs 为 `neomacs`），或 `herd status` 看 `emacs-daemon` / `neomacs-daemon`。
-  - Elisp 内判定：`(file-name-nondirectory (car command-line-args))` 为 `neomacs` 即 Neomacs；`(emacs-version)` 与 `featurep` 都不可用——Neomacs 自报 "GNU Emacs"。
+- 开发环境依赖声明在仓库根的 `manifest.scm`（如使用 direnv/Guix，新克隆后启用环境即可）；新增工具或依赖须同步更新 `manifest.scm`。
+- **工作前先勘察前端**：本配置同时兼容 GNU Emacs 与 Neomacs，两者的命令名、daemon socket 与 batch 语义不同，动手前先确认当前环境：
+  - 命令入口：`command -v emacs` / `command -v neomacs`。双装环境不能只看命令存在与否。
+  - 运行中的 daemon：`ls "$XDG_RUNTIME_DIR/emacs/"`（GNU 默认为 `server`，Neomacs 默认为 `neomacs`）。
+  - Elisp 内判定：`(file-name-nondirectory (car command-line-args))` 为 `neomacs` 即 Neomacs；`(emacs-version)` 与 `featurep` 不可靠——Neomacs 自报 "GNU Emacs"。
   - 后续命令按前端替换：client 用 `emacsclient` 或 `neomacsclient`（后者默认连命名 socket，见 `EMACS_SOCKET_NAME`）；batch 用 `emacs --batch` 或 `neomacs --batch`（Neomacs 的 batch 不加载 init，验证须显式 `-l early-init.el -l init.el`，与 §5.2 一致）。
 
 ## 2. 架构契约
@@ -107,12 +105,10 @@ Android 需要与 Emacs 同签名的 Termux（`sharedUserId` 机制），APK 重
 
 - 模块体内的 `use-package` **永不写 `:ensure` / `:straight` / `:elpaca`**——装包是 profile manifest 的职责。
 - 每个 profile 文件顶部以 `self:profile-packages` 声明本档第三方包清单；`self-package` 按后端执行：Guix 环境验证 `locate-library` 缺失即警告，其余环境经 elpaca 安装（含 lockfile pin 与镜像配置）。
-- 新增或删除第三方包须**三处同步**：
-  1. profile 清单（各档 `self:profile-packages`）；
-  2. `manifest.scm`（direnv 开发环境的 Guix 侧登记，供 `just verify` / `just compile`）；
-  3. `Guix-configs/source/config.org` 里的 emacs 包列表（Guix home 运行时包，决定 `~/.guix-home/profile` 实际装什么）。
-
-  只改前两处的典型症状：`just verify` 报「以下包在 Guix 环境中找不到」，或代码写成后 `locate-library` 永远返回 nil。`source/config.org` 在父仓库（Guix-configs），改完需 `blue home` 重新部署才生效。
+- 新增或删除第三方包须同步更新：
+  1. 对应档位的 profile 清单（`profiles/<档>.el` 中的 `self:profile-packages`）；
+  2. 仓库根 `manifest.scm`（Guix 开发与验证环境清单，供 `just verify` / `just compile` 使用）；
+  3. 若使用系统级包管理器（如 Guix Home / Nix）托管运行时包，须同步更新宿主的系统配置，否则 `locate-library` 会找不到包或报缺失警告。
 
 ### 内建优先
 
@@ -138,7 +134,7 @@ Android 需要与 Emacs 同签名的 Termux（`sharedUserId` 机制），APK 重
 
 1. **定位**：改模块先读文件头 Profiles/Requires 元信息；新增功能先判断属于哪个模块或是否该新建。
 2. **就地修改**：编辑对应模块；跨模块 API 变更要同步所有 Requires 它的文件。
-3. **登记**：新增包 → profile 清单 + `manifest.scm` + `Guix-configs/source/config.org` 三处同步；新增模块 → 文件头元信息 + 相关 profile 清单；新增平台分支 → 源码 `;; Platform:` 标记 + `docs/platform-matrix.md` 登记一行。
+3. **登记**：新增或删除包 → 同步更新 profile 清单与 `manifest.scm`；新增模块 → 文件头元信息 + 相关 profile 清单；新增平台分支 → 源码 `;; Platform:` 标记 + `docs/platform-matrix.md` 登记一行。
 4. **验证**：跑 `just verify`（见 §5）；改动部署/启动链路还须真机或沙箱端到端验证。
 
 ## 5. 验收标准
@@ -173,13 +169,3 @@ HOME=$(pwd)/.sandbox UNI_EMACS_PROFILE=<minimal|portable|standard|ide> \
 - **细粒度优先**：一个模块移植 = 一个 commit；规矩文档、环境、脚手架、各模块各自独立成 commit；保持每个 commit 可独立审阅与 revert。
 - 移植类 commit message 注明「移植自哪份配置的哪个部分」，不写源路径。
 - 提交前跑 `git diff --check` 与相关验证。
-
-## 7. 多 agent 协作约定
-
-本仓库由主 agent 编排、经 herdr 分派执行：
-
-- **pi** → 核心/后端实现（core、包后端、loader、manifest 机制）
-- **claude** → 量大且边界清晰的杂活（批量移植、改名、数据搬移）
-- **hermes** → 测试与验证（justfile 管线、沙箱冒烟、回归比对）
-
-主 agent 负责设计文档、规矩、审阅 diff 与 commit。任务书放 `.agents/tasks/`（不入 git）。
