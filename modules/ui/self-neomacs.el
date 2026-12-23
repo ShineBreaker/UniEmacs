@@ -45,6 +45,36 @@
 ;; 随 neomacs-webkit 懒加载才定义，这里只写值，单独编译本文件时需声明。
 (defvar neomacs-webkit-new-window-action)
 
+;; 下面的可调项与命令都在 `self:neomacs-p' 守卫内，字节编译看不到它们
+;; 的定义；编译期先声明同名变量与函数以消除警告，运行期不产生副作用。
+(eval-when-compile
+  (defvar self:neomacs-scroll-indicators)
+  (defvar self:neomacs-buffer-transition)
+  (defvar self:neomacs-cursor-effect)
+  (defvar self:neomacs-cursor-trail-size)
+  (defvar self:neomacs-scroll-progress)
+  (defvar self:neomacs-theme-transition)
+  (defvar self:neomacs-scroll-transition)
+  (defvar self:neomacs-wheel-lines)
+  (defvar self:neomacs-webkit-external-links)
+  (declare-function self--neomacs-fix-key-translation "self-neomacs")
+  (declare-function self--neomacs-indicators-wanted-p "self-neomacs")
+  (declare-function self--neomacs-apply-scroll-indicators
+                    "self-neomacs")
+  (declare-function self--neomacs-apply-wheel "self-neomacs")
+  (declare-function self--neomacs-apply-scroll-transition
+                    "self-neomacs")
+  (declare-function self--neomacs-apply-buffer-transition
+                    "self-neomacs")
+  (declare-function self--neomacs-apply-decorations "self-neomacs")
+  (declare-function self--neomacs-apply-cursor-effect "self-neomacs")
+  (declare-function self--neomacs-apply-after-frame "self-neomacs")
+  (declare-function self/neomacs-apply "self-neomacs")
+  (declare-function self/neomacs-toggle-scroll-indicators "self-neomacs")
+  (declare-function self/neomacs-cycle-cursor-effect "self-neomacs")
+  (declare-function self/neomacs-browse "self-neomacs")
+)
+
 ;; Frontend: neomacs, gnu
 (when self:neomacs-p
 
