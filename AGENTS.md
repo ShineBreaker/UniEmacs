@@ -4,7 +4,7 @@
 
 ## 0. 项目概述
 
-UniEmacs 是一份跨桌面与手机的统一 Emacs 配置：单一代码库、四档 profile（`minimal` 底座 / `portable` 移动端 / `standard` 桌面全量——增强的完整 Emacs 体验，重点是学习与掌握 Emacs 独有特性 / `ide` 对齐 IntelliJ IDEA 的 Windows 键图与 2023+ New UI，含鼠标交互增强），四档共享 `core/` 与 `modules/`，差异仅在各自 manifest 加载哪些模块。
+UniEmacs 是一份跨桌面与手机的统一 Emacs 配置：单一代码库、四档 profile（`minimal` 底座 / `portable` 移动端 / `standard` 桌面全量——增强的完整 Emacs 体验，重点是学习与掌握 Emacs 独有特性 / `ide` 对齐 IntelliJ IDEA 的 Windows 键图与 2023+ New UI，含鼠标交互增强），四档共享 `core/` 与 `modules/`，差异仅在各自 manifest 加载哪些模块；另有非档位的个人可选层（`modules/personal/` 与 `profiles/personal.el`，standard/ide 末尾由 `self/load-personal-layer` 按开关加载）。
 
 **绝对禁令：禁止在任何受 git 跟踪的文件中提及 `reference/` 目录或以任何形式引用它的路径**——它只是本地参考资料夹，需要其中代码时直接复制进正式目录。
 
@@ -26,8 +26,9 @@ early-init.el    通用启动优化 + 仓库定位 / Android 重定向 + profile
 init.el          引导：定位仓库根 → 配 load-path → require self-lib → self/load-profile
 core/self-lib.el      平台谓词、路径常量、加载辅助（四档共享）
 core/self-package.el  包后端抽象（guix | elpaca）与包清单装/验（四档共享）
-modules/<域>/self-*.el 全部功能模块，按域归档（base/ui/touch/org/prog/desktop/ide）；一个文件一个内聚功能单元，provide 'self-<名>；跨模块共享变量唯一定义在 core/self-lib.el 或首个消费模块，其余处一律不带值 defvar 声明
+modules/<域>/self-*.el 全部功能模块，按域归档（base/ui/touch/org/prog/desktop/ide/personal）；一个文件一个内聚功能单元，provide 'self-<名>；跨模块共享变量唯一定义在 core/self-lib.el 或首个消费模块，其余处一律不带值 defvar 声明
 profiles/<档>.el      该档的加载契约：包清单 + 模块 require 序列 + 档内覆写
+profiles/personal.el  个人可选层：self:personal-packages 与个人模块 require 序列
 data/                 静态数据（翻译表、图标资产）；只允许字面量 setq / defconst 与注释
 scripts/              运维脚本（验证脚本）
 docs/                 设计文档；docs/mobile/ 手机部署指南；docs/windows/ Windows 使用与便携包指南；docs/platform-matrix.md 平台分支矩阵
@@ -106,7 +107,7 @@ Android 需要与 Emacs 同签名的 Termux（`sharedUserId` 机制），APK 重
 - 模块体内的 `use-package` **永不写 `:ensure` / `:straight` / `:elpaca`**——装包是 profile manifest 的职责。
 - 每个 profile 文件顶部以 `self:profile-packages` 声明本档第三方包清单；`self-package` 按后端执行：Guix 环境验证 `locate-library` 缺失即警告，其余环境经 elpaca 安装（含 lockfile pin 与镜像配置）。
 - 新增或删除第三方包须同步更新：
-  1. 对应档位的 profile 清单（`profiles/<档>.el` 中的 `self:profile-packages`）；
+  1. 对应档位的 profile 清单（`profiles/<档>.el` 中的 `self:profile-packages`；个人层包在 `profiles/personal.el` 的 `self:personal-packages`）；
   2. 仓库根 `manifest.scm`（Guix 开发与验证环境清单，供 `just verify` / `just compile` 使用）；
   3. 若使用系统级包管理器（如 Guix Home / Nix）托管运行时包，须同步更新宿主的系统配置，否则 `locate-library` 会找不到包或报缺失警告。
 

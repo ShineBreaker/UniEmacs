@@ -253,6 +253,54 @@ main.el 之前完成(standalone 首帧也要生效);此处仅供
       (unless (memq color '(nil unspecified))
         color))))
 
+(defun self/theme--set-terminal-frame-parameters (tty)
+  "把 `self:terminal-frame-parameters' 中除前景色外的项写到 TTY frame。"
+  (dolist (parameter self:terminal-frame-parameters)
+    (unless (eq (car parameter) 'foreground-color)
+      (set-frame-parameter tty (car parameter) (cdr parameter)))))
+
+(defun self/theme--clear-terminal-face-colors (tty)
+  "清掉 TTY frame 上全部 face 的背景与反色。"
+  (dolist (face (face-list))
+    (set-face-attribute face tty
+                        :background 'unspecified
+                        :inverse-video nil)))
+
+(defun self/theme--apply-terminal-face-emphasis (tty)
+  "按 `self:terminal-face-emphasis' 为 TTY frame 补非颜色交互语义。"
+  (dolist (entry self:terminal-face-emphasis)
+    (when (facep (car entry))
+      (apply #'set-face-attribute (car entry) tty (cdr entry)))))
+
+(defun self/theme--apply-terminal-hl-block (tty hl-line-background)
+  "为 TTY frame 恢复 hl-line 与代码块的柔和主题底色。
+HL-LINE-BACKGROUND 取自 bg-dim；代码块底色取 bg-inactive。"
+  (when (and hl-line-background (facep 'hl-line))
+    (set-face-attribute 'hl-line tty
+                        :background hl-line-background
+                        :underline nil
+                        :extend t))
+  (when-let* ((block-background (self/terminal-theme-color 'bg-inactive)))
+    (dolist (face self:terminal-block-faces)
+      (when (facep face)
+        (set-face-attribute face tty
+                            :background block-background
+                            :extend t)))))
+
+(defun self/theme--terminal-frame-p (frame)
+  "FRAME 是需要应用终端透明策略的非图形 frame 时返回 t。"
+  (and (not noninteractive)
+       (not (display-graphic-p frame))))
+
+(defun self/theme--init-terminal-frame (tty)
+  "在 TTY FRAME 上依次应用参数、清 face 底色、补语义并恢复 hl/代码块底色。"
+  (let ((hl-line-background (self/terminal-theme-color 'bg-dim)))
+    (with-selected-frame tty
+      (self/theme--set-terminal-frame-parameters tty)
+      (self/theme--clear-terminal-face-colors tty)
+      (self/theme--apply-terminal-face-emphasis tty)
+      (self/theme--apply-terminal-hl-block tty hl-line-background))))
+
 ;; Platform: tty
 (defun self/theme--apply-terminal-faces (&optional frame)
   "让 TTY FRAME 的所有命名 face 使用终端透明背景(仅真实终端生效,GUI 为 no-op)。
@@ -263,34 +311,8 @@ bg-inactive 面板、按 `self:terminal-face-emphasis' 补非颜色语义；前�
 `display-color-cells' 为 0）同样要处理，否则主题彩色 face 无法实现、
 redisplay 会报「Invalid face reference」。"
   (condition-case err
-      (when (and (not noninteractive)
-                 (not (display-graphic-p frame)))
-        (let ((tty (or frame (selected-frame)))
-              (hl-line-background (self/terminal-theme-color 'bg-dim)))
-          (with-selected-frame tty
-            (dolist (parameter self:terminal-frame-parameters)
-              (unless (eq (car parameter) 'foreground-color)
-                (set-frame-parameter tty (car parameter) (cdr parameter))))
-            (dolist (face (face-list))
-              (set-face-attribute face tty
-                                  :background 'unspecified
-                                  :inverse-video nil))
-            (dolist (entry self:terminal-face-emphasis)
-              (when (facep (car entry))
-                (apply #'set-face-attribute
-                       (car entry) tty (cdr entry))))
-            (when (and hl-line-background (facep 'hl-line))
-              (set-face-attribute 'hl-line tty
-                                  :background hl-line-background
-                                  :underline nil
-                                  :extend t))
-            (when-let* ((block-background
-                         (self/terminal-theme-color 'bg-inactive)))
-              (dolist (face self:terminal-block-faces)
-                (when (facep face)
-                  (set-face-attribute face tty
-                                      :background block-background
-                                      :extend t)))))))
+      (when (self/theme--terminal-frame-p frame)
+        (self/theme--init-terminal-frame (or frame (selected-frame))))
     (error
      (message "self/theme--apply-terminal-faces: %s" (error-message-string err)))))
 

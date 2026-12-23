@@ -6,8 +6,10 @@
 ;;; Commentary:
 ;; Profiles: portable, standard, ide
 ;; Requires: self-glyph（`self/glyph'，宽屏分支加载期也调用）、self-org
-;;           （`self/org--ensure-directories' 等）、self-help-zh（`self/show-help'）；
-;;           self-touch 仅在 Android 分支内调用（触屏键盘与存储权限）
+;;           （`self/org--ensure-directories' 等）、self-roam（最近笔记数据）、
+;;           self-help-zh（`self/show-help'）；self-touch 仅在 Android 分支内调用
+;;           （存储权限判定与提示）。知识库按钮按 `agenote-knowledge-browse' 能力
+;;           可选显示（个人层）。
 ;; Packages: dashboard, nerd-icons
 ;;
 ;; 桌面端配置的「Dashboard」域七个子节（启动路由 / 顶部按钮与 ASCII 横幅 /
@@ -141,13 +143,13 @@
 (declare-function self/org--ensure-agenda-file "self-org")
 (declare-function self/new-note "self-org")
 (declare-function self/inbox-open "self-org")
-(declare-function self/touch-show-keyboard "self-touch")
 (declare-function self/android-storage-granted-p "self-touch")
 (declare-function self/android-request-storage-access "self-touch")
 (declare-function self/show-help "self-help-zh")
 (declare-function project-switch-project "project")
 (declare-function nerd-icons-octicon "nerd-icons")
 (declare-function agenote-knowledge-browse "agenote")
+(declare-function self/emacs-tour "self-discover")
 ;; dashboard 2.x 的 API（自绘接管、包计数）。1.8.0 没有这几个，
 ;; 沙箱里装的正是 1.8.0，故只做声明：值在真正的 2.x 里由包自己 defcustom，
 ;; 这里带值声明反而会把它顶成 nil。
@@ -558,10 +560,12 @@ org 目录回退到私有目录）返回空表，让调用方显示「暂无文�
   (call-interactively #'bookmark-jump))
 
 (defun self/dashboard-browse-knowledge (&rest _)
-  "Dashboard 按钮：打开知识库总览。
+  "Dashboard 按钮：打开知识库总览（个人层提供 agenote 时可用）。
 交互命令：dashboard navigator 按钮。"
   (interactive)
-  (call-interactively #'agenote-knowledge-browse))
+  (if (fboundp 'agenote-knowledge-browse)
+      (call-interactively #'agenote-knowledge-browse)
+    (user-error "当前未启用个人层知识库（M-x self/toggle-personal-modules）")))
 
 (defun self/dashboard-show-shortcuts (&rest _)
   "Dashboard 按钮：打开快捷键帮助。
@@ -569,28 +573,46 @@ org 目录回退到私有目录）返回空表，让调用方显示「暂无文�
   (interactive)
   (call-interactively #'self/show-help))
 
-;; Platform: gui, android
+(defun self/dashboard-show-tour (&rest _)
+  "Dashboard 按钮：打开 Emacs 纯正体验导览。
+交互命令：dashboard navigator 按钮。"
+  (interactive)
+  (if (fboundp 'self/emacs-tour)
+      (call-interactively #'self/emacs-tour)
+    (message "当前档位未加载 self/emacs-tour，按 <f1> ? 查看快捷键帮助")))
+
+(defun self/dashboard--desktop-nav-buttons ()
+  "桌面宽屏导航四钮：计时 / 书签 / 第三钮 / 快捷键。
+第三钮在有 agenote 知识库时显示「知识库」，否则替换为「导览」，不留死按钮。"
+  (let ((third (if (fboundp 'agenote-knowledge-browse)
+                   (list (self/dashboard-button-icon "nf-oct-book") "知识库"
+                         "知识库总览 (RET 打开卡片)"
+                         #'self/dashboard-browse-knowledge)
+                 (list (self/dashboard-button-icon "nf-oct-rocket") "导览"
+                       "3 分钟上手 Emacs 独门绝技 (C-c h t)"
+                       #'self/dashboard-show-tour))))
+    (list
+     (list (self/dashboard-button-icon "nf-oct-clock") "计时"
+           "计时的任务: 跳转;否则打开今日议程(按 I 计时)"
+           #'self/dashboard-goto-clock-or-agenda)
+     (list (self/dashboard-button-icon "nf-oct-bookmark") "书签"
+           "跳转书签 (C-x r b)"
+           #'self/dashboard-jump-bookmark)
+     third
+     (list (self/dashboard-button-icon "nf-oct-question") "快捷键"
+           "快捷键帮助 (F1 ?)"
+           #'self/dashboard-show-shortcuts))))
+
+;; Platform: gui, tty, android
 (defun self/dashboard--nav-buttons ()
   "返回 navigator 按钮数据表：(图标 标题 帮助 动作) 四元组列表。
-宽屏图形 frame（非 Android）走桌面端四枚（计时 / 书签 / 知识库 / 快捷键，
-图标用 nerd-icons 渲染），其余（Android 触屏、窄屏、纯 tty）走移动端四枚
+宽屏图形 frame（非 Android）走桌面端四钮（计时 / 书签 / 知识库或导览 / 快捷键，
+图标用 nerd-icons 渲染），其余（Android 触屏、窄屏、纯 tty）走移动端四钮
 （新笔记 / 收件箱 / 议程 / 笔记，纯文本图标走 `self/glyph' 的 tty 回退）。
 COMMAND 是命令符号，而 widget 以 (widget EVENT) 两参调用它，所以这些命令
 都用 &rest 兜底参数；图标在求值时就渲染成字符串，插件直接拿去当按钮文字。"
   (if (and (display-graphic-p) (not self:android-p))
-      (list
-       (list (self/dashboard-button-icon "nf-oct-clock") "计时"
-             "计时的任务: 跳转;否则打开今日议程(按 I 计时)"
-             #'self/dashboard-goto-clock-or-agenda)
-       (list (self/dashboard-button-icon "nf-oct-bookmark") "书签"
-             "跳转书签 (C-x r b)"
-             #'self/dashboard-jump-bookmark)
-       (list (self/dashboard-button-icon "nf-oct-book") "知识库"
-             "知识库总览 (RET 打开卡片)"
-             #'self/dashboard-browse-knowledge)
-       (list (self/dashboard-button-icon "nf-oct-question") "快捷键"
-             "快捷键帮助 (F1 ?)"
-             #'self/dashboard-show-shortcuts))
+      (self/dashboard--desktop-nav-buttons)
     `((,(self/glyph "\uF067" "+") "新笔记" "新建空白笔记并直接开始写"
        self/new-note)
       (,(self/glyph "\uF01C" "收") "收件箱" "打开收件箱直接续写"
@@ -879,7 +901,34 @@ today:\" → \"待办\"），量 buffer 原文会多算出英文长名，三栏�
                   (progn (forward-line 1) t))
         (self/dashboard--center-line body-width)))))
 
+(defun self/dashboard--section-separator (width)
+  "按版心宽 WIDTH 生成板块尾部的主题融合分割线字符串。"
+  (propertize
+   (make-string
+    (max 1 (/ (* width (frame-char-width))
+              (max 1 (string-pixel-width "─")))) ?─)
+   'face 'shadow))
+
 ;; Platform: android
+(defun self/dashboard--heading-keys ()
+  "标题行右贴的快捷键表：桌面端启用，Android 自绘窄屏版式返回 nil。"
+  (and (not self:android-p) self:dashboard-heading-keys))
+
+(defun self/dashboard--heading-pairs (ovs keys)
+  "把标题 overlay OVS 与右贴快捷键 KEYS 按原装饰倒序配对为 (OV . KEY) 列表。"
+  (let (pairs)
+    (dolist (ov ovs)
+      (when keys
+        (push (cons ov (pop keys)) pairs)))
+    pairs))
+
+(defun self/dashboard--decorate-heading (ov key separator width icon-w)
+  "对单个标题 OV 执行三步装饰：分割线、缩进、右贴快捷键 KEY。"
+  (when key
+    (self/dashboard--replace-section-separator ov separator)
+    (self/dashboard--indent-heading ov)
+    (self/dashboard--suffix-heading-key ov key width icon-w)))
+
 (defun self/dashboard--decorate-headings (&optional window)
   "渲染后装饰标题行、右贴快捷键、行间距与板块分割线,最后分组居中。
 标题行与分割线补齐到版心宽;只从 `self/dashboard--refresh-in-window' 与
@@ -894,25 +943,13 @@ today:\" → \"待办\"），量 buffer 原文会多算出英文长名，三栏�
              (icon-w (if (and (dashboard-display-icons-p)
                               dashboard-set-heading-icons)
                          2 0))
-             (separator (propertize
-                         (make-string
-                          (max 1 (/ (* width (frame-char-width))
-                                    (max 1 (string-pixel-width "─")))) ?─)
-                         'face 'shadow))
+             (separator (self/dashboard--section-separator width))
              (ovs (self/dashboard--heading-overlays))
-             (keys (and (not self:android-p) self:dashboard-heading-keys))
-             (pairs '())
+             (keys (self/dashboard--heading-keys))
              (inhibit-read-only t))
-        (dolist (ov ovs)
-          (when keys
-            (push (cons ov (pop keys)) pairs)))
-        (dolist (pair pairs)
-          (when (cdr pair)
-            (self/dashboard--replace-section-separator (car pair) separator)
-            (self/dashboard--indent-heading (car pair))
-            (self/dashboard--suffix-heading-key
-             (car pair) (cdr pair) width icon-w)))
-        ;; OVS 为空（该次渲染没产出板块标题）时无从划分板块边界，跳过分组居中
+        (dolist (pair (self/dashboard--heading-pairs ovs keys))
+          (self/dashboard--decorate-heading (car pair) (cdr pair)
+                                            separator width icon-w))
         (when ovs
           (self/dashboard--center-groups ovs width window))))))
 

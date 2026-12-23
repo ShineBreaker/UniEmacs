@@ -38,7 +38,7 @@
 ;; · 窄化中的 buffer 状态由 mode-line 的 `mode-line-modes' 段给出
 ;;   Narrow 标志；恢复永远是 C-x n w，忘路时先按它。
 ;; · 宏持久化三步：C-x C-k n 命名 → C-x C-k i 生成 Lisp 定义 →
-;;   把输出贴进自己的配置（C-h f insert-kbd-macro 看细节）。
+;;   把输出贴进自己的配置（<f1> f insert-kbd-macro 看细节）。
 ;; · 无键位的独门功能集中提示在 data/help-zh.el 的导读段：Wdired
 ;;   （Dired 里 C-x C-q 把文件名当文本改）、occur-edit（Occur 结果页
 ;;   按 e 直接编辑回写）、undo-in-region（有选区时 undo 只撤销选区）、
@@ -264,20 +264,137 @@
 (self/bind "C-c a c" #'calc "Calc 计算器" "生活应用")
 (self/bind "C-c a p" #'proced "进程管理器" "生活应用")
 
-;; ─── 帮助补遗 ──────────────────────────────────────────────────────
-;;
-;; describe-repeat-maps 列出 repeat-mode 认得的全部「连按表」（比如
-;; 窗口调整后可连按方向键）。repeat.el 懒加载，包一层先 require 再调，
-;; 避免键位先于库加载时报 void-function。
+;; ─── 场景速查与新手互动导览 ──────────────────────────────────────
 
-(defun self/describe-repeat-maps ()
-  "列出 repeat-mode 的全部连按键映射（哪些命令按完后可连按尾键）。
-交互命令：M-x self/describe-repeat-maps，也绑在 C-c h r。"
+(defconst self:discover-scenarios
+  '(("只想专注改一个函数" "C-x n d" "窄化到当前函数（narrow-to-defun），C-x n w 恢复")
+    ("像改文本一样批量重命名文件" "C-x C-q（Dired 内）" "Wdired：把文件名当文本改，C-c C-c 落盘")
+    ("把一段重复编辑录成宏" "F3 / F4" "F3 开始录制，F4 结束并回放（C-x e 同义）")
+    ("多处复制不覆盖剪贴板" "C-x r s / C-x r i" "寄存器：C-x r s 存选区，C-x r i 插入")
+    ("快速对比两个文件或缓冲" "C-c d b" "ediff-buffers；C-c d f 对比两个文件")
+    ("按正则筛出全文所有匹配行" "M-s o" "occur：结果页按 e 可编辑回写源 buffer")
+    ("随时排查配置问题" "C-c D m / C-c D r" "模块诊断与启动耗时报告"))
+  "常见场景到快捷键/命令的速查表。
+每行是 (场景 按键 命令说明)，供 `self/emacs-tour` 与帮助页渲染。")
+
+(defconst self:emacs-tour--sections
+  '(("窄化 (Narrowing)"
+     "把 buffer 暂时收窄到当前函数，只看见这一段；其余内容完好但隐身。"
+     "C-x n d 窄化到函数 · C-x n w 恢复全缓冲" narrow-to-defun
+     "试用 narrow-to-defun：光标进一个函数里再点")
+    ("寄存器 (Registers)"
+     "命名剪贴板与快照箱：文本、光标位置、窗口布局都能存进一个寄存器。"
+     "C-x r s 存选区 · C-x r i 插入 · C-x r SPC / j 存跳位置" copy-to-register
+     "试用 copy-to-register（按提示选起止与寄存器名）")
+    ("键盘宏 (Keyboard Macros)"
+     "把一串操作录成宏反复回放；命名后还能落成 Lisp 定义长期复用。"
+     "F3 开始录制 · F4 结束/回放 · C-x ( / C-x ) / C-x e"
+     kmacro-start-macro-or-insert-counter
+     "试用开始录制（之后按 F4 结束并回放）")
+    ("矩形编辑 (Rectangles)"
+     "把选区当成列块而不是连续文本，批量改多行的同一列。"
+     "C-x SPC 矩形选区 · C-x r t 填充/替换 · C-x r k / y 剪切/粘贴"
+     rectangle-mark-mode "试用矩形选区开关")
+    ("Ediff 可视化对比"
+     "把两个文件或缓冲、甚至三份内容逐块并排对比与合并。"
+     "C-c d b 两缓冲 · C-c d f 两文件 · C-c d 3 三缓冲" ediff-buffers
+     "试用 ediff-buffers（选两个 buffer）")
+    ("Occur 结果页"
+     "列出全文匹配某正则的行，并在结果页里直接编辑、回写源 buffer。"
+     "M-s o 全文匹配行 · M-s l 当前缓冲区匹配行" occur
+     "试用 occur（输入正则）")
+    ("Wdired 批量改名"
+     "在 Dired 里把目录列表当成文本编辑，C-c C-c 一次落盘批量改名。"
+     "Dired 内 C-x C-q 进入 Wdired · C-c C-c 提交"
+     self/emacs-tour--open-dired
+     "试用打开当前目录的 Dired（进去后按 C-x C-q）")
+    ("调试与自检"
+     "出错进调试器、启动耗时报告、模块诊断一键直达。"
+     "C-c D m 模块诊断 · C-c D r 启动报告 · C-c D d 部署诊断"
+     self/debug-modules "试用打开模块诊断"))
+  "交互导览的各节：(标题 说明 键位 试用命令 按钮提示)。")
+
+(declare-function self/debug-modules "self-debug")
+
+(defun self/emacs-tour--open-dired ()
+  "打开当前目录 Dired，供新手体验 C-x C-q 进入 Wdired。"
   (interactive)
-  (require 'repeat)
-  (call-interactively #'describe-repeat-maps))
+  (dired default-directory))
 
-(self/bind "C-c h r" #'self/describe-repeat-maps "可连按命令一览" "帮助")
+(defun self/emacs-tour--try (command)
+  "点击导览页的试用按钮时交互调用 COMMAND；出错只在回显区提示。"
+  (condition-case err
+      (if (commandp command)
+          (call-interactively command)
+        (message "命令 %S 不可用" command))
+    (error (message "试用 %S：%s" command (error-message-string err)))))
+
+(defun self/emacs-tour--link (label action help)
+  "生成可点击文本 LABEL：鼠标点击或回车执行交互命令 ACTION。"
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "RET") action)
+    (define-key map [mouse-1] action)
+    (define-key map [mouse-2] action)
+    (propertize label 'face 'link 'mouse-face 'highlight 'follow-link t
+                'keymap map 'help-echo help)))
+
+(defun self/emacs-tour--insert-section (section)
+  "在导览 buffer 插入 SECTION：(标题 说明 键位 试用命令 按钮提示)。"
+  (let ((title (nth 0 section))
+        (description (nth 1 section))
+        (keys (nth 2 section))
+        (command (nth 3 section))
+        (help (nth 4 section)))
+    (insert (propertize (format "◆ %s\n" title)
+                        'face '(:weight bold :height 1.3)))
+    (insert "  " description "\n")
+    (insert "  快捷键：" (propertize keys 'face 'font-lock-keyword-face) "\n")
+    (insert "  ")
+    (insert (self/emacs-tour--link
+             "[立即试用]"
+             (lambda () (interactive) (self/emacs-tour--try command))
+             help))
+    (insert "\n\n")))
+
+(defun self/emacs-tour--insert-scenarios ()
+  "插入 `self:discover-scenarios' 常见场景速查表。"
+  (insert (propertize "◆ 常见场景速查\n" 'face '(:weight bold :height 1.3)))
+  (dolist (row self:discover-scenarios)
+    (insert (format "  %s：%s\n      %s\n"
+                    (nth 0 row)
+                    (propertize (nth 1 row) 'face 'font-lock-keyword-face)
+                    (nth 2 row)))))
+
+(defun self/emacs-tour ()
+  "打开图文并茂、可点击试用的 `*Emacs 纯正体验导览*' buffer。
+交互命令：M-x self/emacs-tour，也绑在 C-c h t。"
+  (interactive)
+  (let ((buf (get-buffer-create "*Emacs 纯正体验导览*")))
+    (with-current-buffer buf
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (special-mode)
+        (insert "\n")
+        (insert (propertize "Emacs 纯正体验导览\n\n"
+                            'face '(:height 1.5 :weight bold)))
+        (insert "3 分钟亲手体验其它编辑器没有的机制。所有快捷键与本配置一致：\n")
+        (insert "  C-h/C-j/C-k/C-l 是左/下/上/右移动，帮助前缀是 <f1>，\n")
+        (insert "  快捷键速查表 <f1> ?，常见场景速查见下表与 `self:discover-scenarios'。\n\n")
+        (self/emacs-tour--insert-scenarios)
+        (insert "\n")
+        (dolist (section self:emacs-tour--sections)
+          (self/emacs-tour--insert-section section))
+        (insert (propertize "提示：" 'face '(:weight bold)))
+        (insert "按 q 关闭导览；每个可点击的 [立即试用] 都支持鼠标点击或回车。\n")
+        (goto-char (point-min))))
+    (pop-to-buffer buf)
+    buf))
+
+;; describe-repeat-maps 列出 repeat-mode 认得的全部连按表；repeat.el 非预加载，
+;; 显式 require 一次后直接把 C-c h r 绑到内建命令。
+(require 'repeat)
+(self/bind "C-c h r" #'describe-repeat-maps "可连按命令一览" "帮助")
+(self/bind "C-c h t" #'self/emacs-tour "Emacs 纯正体验导览" "帮助")
 
 (provide 'self-discover)
 

@@ -45,6 +45,8 @@ git clone https://github.com/ShineBreaker/UniEmacs "$env:APPDATA\.emacs.d"
 
 > 两个桌面档是不同目标体验：standard 档把 Emacs 独有机制做成可学习的一等公民（含 `self-discover` 发现层）；ide 档承接 IntelliJ IDEA 的日常操作和 New UI 外观，在 standard 之上做键图、外观覆写与鼠标平权。键位对照见 `docs/ide-intellij.md`。
 
+> **个人可选层**：agenote 知识库、Superchat、Agent Shell/DSH/Guix、Jupyter、Neomacs 适配集中在 `modules/personal/`，不是独立档位。standard/ide 末尾按开关加载：全新安装默认关闭，桌面档且个人包已存在时自动开启；`UNI_EMACS_PERSONAL=1/0` 可强制，或在 Emacs 里 `M-x self/toggle-personal-modules`（写入状态目录 `personal.el`，下次启动生效）。
+
 ## 国内网络
 
 GitHub 在中国大陆常不可达或被限速。四个环节各有解法：前两行不需要额外配置，
@@ -82,8 +84,8 @@ GitHub 在中国大陆常不可达或被限速。四个环节各有解法：前�
 
 - `early-init.el` / `init.el` — 入口
 - `core/` — 四档共享基础设施（平台谓词、路径、包后端）
-- `modules/` — 全部功能模块（`self-*.el`，含 `ide/` 档专属层）
-- `profiles/` — 四档的模块清单与包声明
+- `modules/` — 全部功能模块（`self-*.el`，含 `ide/` 档专属层与 `personal/` 个人可选层）
+- `profiles/` — 四档的模块清单与包声明（`personal.el` 为个人可选层包清单与加载序列）
 - `data/` — 翻译表、图标资产、便携包字体
 - `docs/architecture.md` — 设计文档；`docs/platform-matrix.md` — 平台分支矩阵；`docs/mobile/` — 手机安装指南；`docs/windows/` — Windows 使用与便携包指南；`docs/china.md` — 中国大陆网络加速
 - `install.sh` — 一键安装器；`scripts/` / `justfile` — 验证与运维命令

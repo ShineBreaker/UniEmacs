@@ -17,6 +17,8 @@ UniEmacs 把桌面端与手机端两份独立配置统一为单一代码库。�
 
 四档共享 `core/`（基础设施）与 `modules/`（全部功能模块）。档间差异只体现在 `profiles/<档>.el` 勾选了哪些模块、声明了哪些包。
 
+此外有一层非档位的**个人可选层**：agenote、Superchat、Agent Shell/DSH/Guix、Jupyter 与 Neomacs 适配等偏个人或重型模块集中在 `modules/personal/`，由 `profiles/personal.el` 声明包清单（`self:personal-packages`）与加载序列；`standard` 与 `ide` 在文件末尾调用 `self/load-personal-layer`，按「环境变量 `UNI_EMACS_PERSONAL`（1 开 / 0 关）→ `personal.el` 开关文件 → 自动探测（桌面档且个人包已存在才开）」决定是否加载，全新安装默认不拉起。`M-x self/toggle-personal-modules` 切换开关，下次启动生效。
+
 两个桌面档的定位分野是**不同的目标体验**，不是功能强弱：
 
 - `standard` 面向「把 Emacs 当 Emacs 用」：用内建补全栈（flex + 幽灵文本）、Dired 文件面板，并通过 `self-discover` 模块把窄化、寄存器、矩形、kmacro、间接缓冲、Ediff、hi-lock、递归 minibuffer 这类 Emacs 独门机制显式化——默认键位原样再登记换中文提示与帮助页条目，用户在 <f1> ? 速查表和 which-key 弹窗里就能把它们学完。
@@ -43,15 +45,17 @@ UniEmacs/
 │   ├── base/             #   共用底座：session / keys / debug / editing / editing-ext / completion / bootstrap
 │   ├── ui/               #   视觉层：theme / modeline / tabline / windowing / dashboard / help-zh
 │   ├── touch/            #   触屏层：glyph / ui-touch / touch / touch-completion / bar / markdown / reading / misc
-│   ├── org/              #   Org 知识栈：org / roam / agenote
-│   ├── prog/             #   编程栈：prog / langs / jupyter / project / vcs / terminal
-│   ├── desktop/          #   桌面运行环境：daemon / apps / superchat / discover / keys-desktop
-│   └── ide/              #   IDE 档层：chrome / panel / slots / completion / mouse / blame / keys
+│   ├── org/              #   Org 知识栈：org / roam
+│   ├── prog/             #   编程栈：prog / langs / project / vcs / terminal
+│   ├── desktop/          #   桌面运行环境：daemon / discover / keys-desktop
+│   ├── ide/              #   IDE 档层：chrome / panel / slots / completion / mouse / blame / keys
+│   └── personal/         #   个人可选层：agenote / apps / superchat / jupyter / neomacs
 ├── profiles/
 │   ├── minimal.el        #   档清单 = 包声明 + require 序列 + 档内覆写
 │   ├── portable.el
 │   ├── standard.el
-│   └── ide.el
+│   ├── ide.el
+│   └── personal.el       #   个人可选层包清单与 require（非独立档位）
 ├── data/                 # 静态数据：翻译表、图标资产
 ├── scripts/              # 运维脚本（验证脚本）
 ├── docs/                 # 设计文档（本文件等）
@@ -75,12 +79,13 @@ emacs
    │                           → android→portable → 默认 standard
    │                          （平台常量 self:android-p 等在 core/self-lib.el 定义，非此处）
  └─ init.el
-   ├─ load-path += core/ modules/<七域>/ profiles/
+   ├─ load-path += core/ modules/<八域>/ profiles/
    ├─ (require 'self-lib)          路径常量、谓词、self/load-profile
    ├─ (require 'self-package)      检测后端；暂不安装
    └─ (self/load-profile self:profile)
        └─ load profiles/<档>.el    声明 self:profile-packages → self/package-ensure
-                                   按序 require modules/
+                                   按序 require modules/；standard/ide 末尾按开关调
+                                   self/load-personal-layer 追加 profiles/personal.el
 ```
 
 关键不变量：**任何一档都要求 core/ 先就绪，modules/ 只做被勾选的加载，profile 文件是唯一知道"本档要什么"的地方**。
@@ -103,7 +108,7 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 
 ## 5. 模块划分方案
 
-移植原则是**功能内聚**：一份配置中的同一功能域尽量进同一个模块，平台差异在模块内用谓词守卫（全量分支矩阵与 `;; Platform:` 标记公约见 [platform-matrix.md](platform-matrix.md)）。`modules/` 按域分七个子目录归档——目录只是分类归属，`require 'self-<名>` 的语义与目录无关；**共享度优先**：同一概念只允许一处定义（变量真相源归 `core/self-lib.el` 或首个消费模块，其余文件一律不带值 `defvar` / `declare-function`），重复实现一经发现立即收敛。
+移植原则是**功能内聚**：一份配置中的同一功能域尽量进同一个模块，平台差异在模块内用谓词守卫（全量分支矩阵与 `;; Platform:` 标记约定见 [platform-matrix.md](platform-matrix.md)）。`modules/` 按域分八个子目录归档（其中 `personal/` 是可选个人层）——目录只是分类归属，`require 'self-<名>` 的语义与目录无关；**共享度优先**：同一概念只允许一处定义（变量真相源归 `core/self-lib.el` 或首个消费模块，其余文件一律不带值 `defvar` / `declare-function`），重复实现一经发现立即收敛。
 
 ### 5.1 `modules/base/` —— 共用底座（minimal 只加载 session/keys/debug/editing/completion 五个纯内建模块）
 
@@ -147,7 +152,6 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | -------------- | ------------------ | --------------------------------------- |
 | `self-org`     | portable, standard, ide | org 基础、新笔记/收件箱直达、Android 隐藏模板装配、agenda 基线 |
 | `self-roam`    | portable, standard, ide | org-roam（Android 降额策略内守卫）      |
-| `self-agenote` | standard, ide           | agenote 知识库适配                      |
 
 ### 5.5 `modules/prog/` —— 编程与项目栈（standard 为主）
 
@@ -155,7 +159,6 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | --------------- | ------------- | ------------------------------------------------------------------------------- |
 | `self-prog`     | standard, ide | tree-sitter、eglot、flymake、apheleia 格式化                                    |
 | `self-langs`    | standard, ide | 各语言 mode 注册（fish/kdl/nix/zig/gdscript/markdown 等）与 arei Scheme 染色    |
-| `self-jupyter`  | standard, ide | Jupyter 内核 REPL（C-c j 前缀）与 Org Babel `jupyter-python` 源码块；全栈懒加载 |
 | `self-project`  | standard, ide | project.el、目录树、项目导航                                                    |
 | `self-vcs`      | standard, ide | magit/forge/diff-hl、git 状态展示                                               |
 | `self-terminal` | standard, ide | ghostel 终端面板 + GIT_EDITOR 导出                                              |
@@ -165,8 +168,6 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | 模块                | 档位          | 内容                                                                                                                               |
 | ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `self-daemon`       | standard, ide | server-mode、daemon 预热、client 帧行为                                                                                            |
-| `self-apps`         | standard, ide | agent-shell / telega / guix / newsticker 等应用集成                                                                                |
-| `self-superchat`    | standard, ide | Superchat Agent 循环接入：magpie 网关 provider、模型清单读 pi 的 models.json（默认 auto/deepseek-v4.1-flash）、C-c a s 入口 |
 | `self-discover`     | standard, ide | Emacs 独门特性发现层：窄化/寄存器/矩形/键盘宏/间接缓冲/Sexp/Ediff/hi-lock/递归 minibuffer 的内建键位再声明与行为开关（零三方依赖） |
 | `self-keys-desktop` | standard, ide | 桌面键位表（C-hjkl 移动、IDE 直达键、面板切换）；机制层在 self-keys                                                                |
 
@@ -181,6 +182,17 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | `self-ide-mouse`      | ide   | 鼠标平权层：Shift+滚轮横滚、gutter（行号槽/fringe）点击切换 dape 断点、prog buffer 右键「代码」子菜单；登记已就绪的 Ctrl+点击跳定义/Ctrl+滚轮缩放 |
 | `self-ide-blame`      | ide   | 行内 Git blame（idle 防抖 + 异步 porcelain + 行尾 overlay） |
 | `self-ide-keys`       | ide   | IDEA Windows / Linux 默认键图（最后加载）。双击 Shift、Ctrl+G、无选区的 Ctrl+C/X 等缺口见 [ide-intellij.md](ide-intellij.md) |
+
+### 5.8 `modules/personal/` —— 个人可选层（standard/ide 按开关追加，非档位）
+
+| 模块            | 归属     | 内容                                                                  |
+| --------------- | -------- | --------------------------------------------------------------------- |
+| `self-agenote`  | personal | agenote 知识库适配、经验卡采集模板与 C-c o k 键位                     |
+| `self-apps`     | personal | Agent Shell / dsh-emacs / 内置游戏 / Emacs-Guix 界面集成              |
+| `self-superchat`| personal | Superchat Agent 循环接入（本机 magpie 网关与 pi models.json）         |
+| `self-jupyter`  | personal | Jupyter 内核 REPL（C-c j）与 Org Babel `jupyter-python`               |
+| `self-neomacs`  | personal | Neomacs GPU 前端专属适配；GNU Emacs 下整模块空转                      |
+
 
 模块清单是演进式的：移植时发现更合理的边界就拆/并，同步更新本表与目录归属。
 

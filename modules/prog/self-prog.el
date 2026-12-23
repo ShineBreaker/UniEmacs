@@ -11,6 +11,10 @@
 ;; 移植自桌面端配置的「编程与开发」域（编程基础设施 + 代码操作辅助函数 +
 ;; 代码与导航键三节）。各语言 major mode 的注册见 self-langs。
 ;;
+;; 自助查询：`<f1> f` / `<f1> v`（即传统文档里的 C-h f / C-h v；本配置里 C-h 是
+;; 左移键）查函数与变量，如 `<f1> v` 看主表 `self:language-capabilities'、
+;; `<f1> f` 看派生函数 `self/language--derive-eglot-programs'；帮助前缀是 `<f1>`。
+;;
 ;; ## 单一事实源 + 派生的架构
 ;;
 ;; 本域是全配置里最典型的一套「一张主表 + 三条派生链」结构，读懂
@@ -428,6 +432,41 @@ mode-alist 的残留映射(如 gdscript→gdformat),缺二进制的 formatter �
                   (org-element-property :end el)
                   mode)))))))
 
+(defun self--indent-src-lines-back (indent)
+  "在当前临时 buffer 每行行首补 INDENT 个空格，跳过纯空行。"
+  (let ((pad (make-string indent ?\s)))
+    (goto-char (point-min))
+    (while (not (eobp))
+      (unless (looking-at-p "[ \t]*$")
+        (insert pad))
+      (forward-line 1))))
+
+(defun self--format-src-block-content (content base-indent mode)
+  "在临时 buffer 中按 MODE 缩进 CONTENT，再按 BASE-INDENT 平移回原层级。"
+  (with-temp-buffer
+    (insert content)
+    (when (> base-indent 0)
+      (indent-rigidly (point-min) (point-max) (- base-indent)))
+    (funcall mode)
+    (indent-region (point-min) (point-max))
+    (when (> base-indent 0)
+      (self--indent-src-lines-back base-indent))
+    (buffer-substring-no-properties (point-min) (point-max))))
+
+(defun self--indent-one-src-block (beg el-end mode)
+  "缩进 BEG..EL-END 内由 MODE 格式化的单个 org src block。"
+  (goto-char beg)
+  (let ((base-indent (current-indentation)))
+    (forward-line 1)
+    (let* ((cbeg (point))
+           (cend (save-excursion
+                   (re-search-forward "^[ \t]*#\\+end_src" el-end t)
+                   (line-beginning-position)))
+           (content (buffer-substring-no-properties cbeg cend))
+           (indented (self--format-src-block-content content base-indent mode)))
+      (delete-region cbeg cend)
+      (insert indented))))
+
 (cl-defun self--format-org-src-blocks
     (&key buffer scratch callback &allow-other-keys)
   "按各语言的 major mode 缩进 org BUFFER 中全部 src block 代码。
@@ -445,39 +484,9 @@ SCRATCH 为承载变换的临时 buffer,CALLBACK 在变换完成后调用。
           (let ((region (self--src-block-region el)))
             (when region
               (push region regions)))))
-      ;; 缩进变换对每个块独立完成，逐块按 BEG / EL-END / MODE 平铺处理。
       (dolist (region regions)
-        (let ((beg (nth 0 region))
-              (el-end (nth 1 region))
-              (mode (nth 2 region)))
-          (goto-char beg)
-          (let ((base-indent (current-indentation)))
-            (forward-line 1)
-            (let* ((cbeg (point))
-                   (cend (save-excursion
-                           (re-search-forward "^[ \t]*#\\+end_src" el-end t)
-                           (line-beginning-position)))
-                   (content (buffer-substring-no-properties cbeg cend)))
-              (with-temp-buffer
-                (insert content)
-                (when (> base-indent 0)
-                  (indent-rigidly (point-min) (point-max) (- base-indent)))
-                (funcall mode)
-                (indent-region (point-min) (point-max))
-                (when (> base-indent 0)
-                  ;; 缩进补回去时跳过空行，否则纯空白行会累积前导空格。
-                  (let ((pad (make-string base-indent ?\s)))
-                    (goto-char (point-min))
-                    (while (not (eobp))
-                      (unless (looking-at-p "[ \t]*$")
-                        (insert pad))
-                      (forward-line 1))))
-                (setq content (buffer-substring-no-properties
-                               (point-min) (point-max))))
-              (delete-region cbeg cend)
-              (insert content))))))
+        (self--indent-one-src-block (nth 0 region) (nth 1 region) (nth 2 region))))
     (funcall callback)))
-
 ;; `self/format-org-src-blocks' 的唯一实现在 self-org.el：它在
 ;; Apheleia 可用时走下面的 org-src-blocks formatter，否则退回内建
 ;; 缩进——命令本体不重复定义，本模块只负责注册 formatter。

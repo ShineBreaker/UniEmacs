@@ -590,6 +590,36 @@ wide 写全量 E:n W:n，medium 写紧凑 n:n，其余写总数。"
 贴右缘，必中这个标记，留出一列即可根治。"
   (1- (window-total-width (minibuffer-window frame))))
 
+(defun self/modeline--standard-left (tier)
+  "返回标准布局左段内容：有短消息时顶替常规信息，否则按 TIER 拼文件信息。"
+  (or self/modeline--message
+      (self/modeline--join
+       (self/modeline--path-segment tier)
+       (self/modeline--name-segment tier)
+       (self/modeline--branch-segment tier)
+       (self/modeline--vc-segment tier)
+       (self/modeline--coding-segment tier)
+       (self/modeline--location-segment tier)
+       (when (eq tier 'compact)
+         (self/modeline--major-segment)))))
+
+(defun self/modeline--standard-right (tier)
+  "按 TIER 拼标准布局右段的系统状态段。"
+  (self/modeline--join
+   (self/modeline--diagnostics-segment tier)
+   (self/modeline--eglot-segment tier)
+   (self/modeline--global-segment tier)
+   (unless (eq tier 'compact)
+     (self/modeline--major-segment))
+   (self/modeline--battery-segment tier)
+   (self/modeline--time-segment tier)))
+
+(defun self/modeline--align-gap (pad right-width)
+  "返回把右段贴右缘的 align-to 空格串，留白为 PAD、右段宽 RIGHT-WIDTH。"
+  (propertize " " 'display
+              (list 'space :align-to
+                    (list '- 'right (+ pad right-width)))))
+
 (defun self/modeline--render-standard (&optional window)
   "渲染 Starship 状态行：左段文件信息在前，右段系统状态贴右缘。
 
@@ -607,34 +637,15 @@ flymake 计数、project 缓存都依赖该上下文）。左半有短消息时�
     (with-current-buffer (window-buffer window)
       (let* ((tier (self/modeline-tier window))
              (left (concat (make-string pad ?\s)
-                           (or self/modeline--message
-                               (self/modeline--join
-                                (self/modeline--path-segment tier)
-                                (self/modeline--name-segment tier)
-                                (self/modeline--branch-segment tier)
-                                (self/modeline--vc-segment tier)
-                                (self/modeline--coding-segment tier)
-                                (self/modeline--location-segment tier)
-                                (when (eq tier 'compact)
-                                  (self/modeline--major-segment))))))
-             (right (self/modeline--join
-                     (self/modeline--diagnostics-segment tier)
-                     (self/modeline--eglot-segment tier)
-                     (self/modeline--global-segment tier)
-                     (unless (eq tier 'compact)
-                       (self/modeline--major-segment))
-                     (self/modeline--battery-segment tier)
-                     (self/modeline--time-segment tier)))
+                           (self/modeline--standard-left tier)))
+             (right (self/modeline--standard-right tier))
              (left-max (- width pad (string-width right))))
         ;; 放不下时宁可截左段（右段是常驻系统状态，优先级更高）。
         (when (> (string-width left) left-max)
           (setq left (truncate-string-to-width
                       left (max 1 left-max) nil nil t)))
         (concat left
-                (propertize " " 'display
-                            (list 'space :align-to
-                                  (list '- 'right
-                                        (+ pad (string-width right)))))
+                (self/modeline--align-gap pad (string-width right))
                 right)))))
 
 (defun self/modeline--idea-location ()
@@ -726,6 +737,29 @@ flymake 计数、project 缓存都依赖该上下文）。左半有短消息时�
 
 ;; ─── 刷新调度与底栏集成 ───────────────────────────────────────────
 
+(defun self/modeline--write-minibuffer-line (text)
+  "把 TEXT 写入 `self/modeline--minibuffer'，内容未变时跳过 erase/insert。
+比较用 `equal' 连文本属性一起比；真正落盘的写入用 with-silent-modifications
+抑制 undo；初始化该 buffer 的 display table。"
+  (with-current-buffer (get-buffer-create self/modeline--minibuffer)
+    (unless (eq buffer-display-table self/modeline--display-table)
+      (setq buffer-display-table self/modeline--display-table))
+    (unless (equal text (buffer-string))
+      (with-silent-modifications
+        (erase-buffer)
+        (insert text)))))
+
+(defun self/modeline--reset-minibuffer-window (mw)
+  "把显示底栏的窗口 MW 恢复为 1 行高，并清零滚动偏移。"
+  (when (eq (window-buffer mw)
+            (get-buffer self/modeline--minibuffer))
+    (when (> (window-total-height mw) 1)
+      (window-resize mw (- 1 (window-total-height mw))))
+    (unless (zerop (window-hscroll mw))
+      (set-window-hscroll mw 0))
+    (unless (zerop (window-vscroll mw))
+      (set-window-vscroll mw 0))))
+
 ;; Platform: gui
 (defun self/modeline-refresh (&optional frame)
   "把状态行写入 `self/modeline--minibuffer'，内容有变化才重写并置位 redisplay。
@@ -750,28 +784,8 @@ minibuffer 激活期间不刷新：此时底栏是输入区，退出后由 post-
             (when (and (display-graphic-p frame)
                        (> (nth 1 (window-fringes mw)) 0))
               (set-window-fringes mw 0 0))
-            (with-current-buffer
-                (get-buffer-create self/modeline--minibuffer)
-              (unless (eq buffer-display-table
-                          self/modeline--display-table)
-                (setq buffer-display-table self/modeline--display-table))
-              ;; `equal' 连文本属性一起比：内容一字未变就跳过 erase/insert，
-              ;; 空闲期每秒 tick 最常见的空转不再白做一次 buffer 修改与
-              ;; redisplay 置位。比的是 buffer 实际内容而非缓存的上次渲染，
-              ;; 所以回显区把内容清空后比较会立刻失配、防空白底栏的能力
-              ;; 不受影响。真正落盘的写入用 with-silent-modifications 抑制 undo。
-              (unless (equal text (buffer-string))
-                (with-silent-modifications
-                  (erase-buffer)
-                  (insert text))))
-            (when (eq (window-buffer mw)
-                      (get-buffer self/modeline--minibuffer))
-              (when (> (window-total-height mw) 1)
-                (window-resize mw (- 1 (window-total-height mw))))
-              (unless (zerop (window-hscroll mw))
-                (set-window-hscroll mw 0))
-              (unless (zerop (window-vscroll mw))
-                (set-window-vscroll mw 0)))))
+            (self/modeline--write-minibuffer-line text)
+            (self/modeline--reset-minibuffer-window mw)))
       (error nil))))
 
 (defun self/modeline--tick ()

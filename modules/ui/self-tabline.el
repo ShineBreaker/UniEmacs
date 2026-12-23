@@ -2,7 +2,8 @@
 
 ;;; Commentary:
 ;; Profiles: standard, ide
-;; Requires: self-modeline, self-theme
+;; Requires: self-theme（`self/terminal-theme-color`、`self--mix-color`）；
+;;           `self:nerd-icons-available' 由 self-modeline 定义，只读该变量、不 require
 ;; Packages: nerd-icons
 ;;
 ;; 移植自桌面端配置。基于 Emacs 内置 tab-line 构建轻量稳定的文件标签栏，
@@ -62,9 +63,8 @@
 (require 'tab-line)
 (tab-bar-mode -1)
 
-;; 跨域符号就近声明（Nerd 图标来自外观域的 modeline 模块，终端取色
-;; 来自主题域；模块由 manifest 保证已加载，不用 fboundp 守卫）。
-;; 定义在 modules/ui/self-modeline.el（外观域能力变量），此处只声明。
+;; 跨域符号就近声明（终端取色与插值来自主题域；`self:nerd-icons-available'
+;; 是 self-modeline 定义的能力变量，本模块只读它、不 require self-modeline）。
 (defvar self:nerd-icons-available)
 (declare-function nerd-icons-icon-for-buffer "nerd-icons")
 (declare-function self/terminal-theme-color "self-theme")
@@ -272,7 +272,9 @@ Emacs 的 safe_call 静音）；dead frame 的参数随之销毁，无需再清�
              close)))
       (add-text-properties
        0 (length rendered)
-       `(tab ,tab ,@(and selected-p '(selected t)))
+       (if selected-p
+           (list 'tab tab 'selected t)
+         (list 'tab tab))
        rendered)
       rendered)))
 

@@ -250,6 +250,65 @@
 ;; 面板定位 C-c w d：文件面板切到当前文件所在目录并选中文件行
 ;; （Explorer 的 Reveal in Explorer 等价物）。
 
+(defvar self:panel-agent-modes '(agent-shell-mode)
+  "三面板总开关识别的 Agent 面板 major mode 列表；新增 Agent 面板时追加。")
+
+(defun self/panels--dired-root-buffer (root)
+  "返回 `dired-directory' 展开后等于 ROOT 的现有 Dired buffer，否则 nil。"
+  (let (found)
+    (dolist (buf (self--buffers-in-mode 'dired-mode))
+      (when (and (not found)
+                 (with-current-buffer buf
+                   (and (stringp dired-directory)
+                        (equal (expand-file-name dired-directory) root))))
+        (setq found buf)))
+    found))
+
+(defun self/panels--buffers (root)
+  "收集三面板布局涉及的现有 buffer：ROOT 对应 Dired、终端与 Agent 面板。"
+  (let ((dired-buf (self/panels--dired-root-buffer root))
+        (terminal-buf (self--terminal-existing-buffer))
+        (buffers nil))
+    (when dired-buf
+      (setq buffers (append buffers (list dired-buf))))
+    (when terminal-buf
+      (setq buffers (append buffers (list terminal-buf))))
+    (dolist (mode self:panel-agent-modes)
+      (setq buffers (append buffers (self--buffers-in-mode mode))))
+    buffers))
+
+(defun self/panels--visible-p (buffers)
+  "BUFFERS 中任一面板 buffer 已显示在窗口时返回 t。"
+  (let ((visible nil))
+    (dolist (buf buffers)
+      (when (get-buffer-window buf)
+        (setq visible t)))
+    visible))
+
+(defun self/panels--hide (buffers)
+  "关闭 BUFFERS 中已显示的面板窗口（缓冲区保留）。"
+  (dolist (buf buffers)
+    (when-let* ((win (get-buffer-window buf)))
+      (delete-window win))))
+
+(defun self/panels--open ()
+  "打开左侧文件面板、底部终端与右侧 Agent 面板（未安装 Agent Shell 时跳过）。"
+  (self/panel-dired)
+  (self/open-terminal)
+  (when (and (memq 'agent-shell-mode self:panel-agent-modes)
+             (fboundp 'agent-shell))
+    (agent-shell)))
+
+(defun self/panels--focus-main ()
+  "把焦点移回当前 frame 第一个非 side window 的主编辑窗口。"
+  (let (main)
+    (dolist (win (window-list (selected-frame)))
+      (when (and (not main)
+                 (not (window-parameter win 'window-side)))
+        (setq main win)))
+    (when main
+      (select-window main))))
+
 (defun self/panels-toggle ()
   "一键开关三面板布局（左 Dired / 底终端 / 右 Agent）。
 任一面板已显示则全部隐藏（缓冲区保留，终端与 agent 会话不中断）；
@@ -259,28 +318,11 @@
 交互命令：M-x self/panels-toggle，也绑在 C-c w T。"
   (interactive)
   (let* ((root (expand-file-name (self/project-root-or-default)))
-         (dired-buf (seq-find
-                     (lambda (buf)
-                       (with-current-buffer buf
-                         (and (stringp dired-directory)
-                              (equal (expand-file-name dired-directory)
-                                     root))))
-                     (self--buffers-in-mode 'dired-mode)))
-         (buffers (append
-                   (remq nil (list dired-buf
-                                   (self--terminal-existing-buffer)))
-                   (self--buffers-in-mode 'agent-shell-mode))))
-    (if (seq-some #'get-buffer-window buffers)
-        (dolist (buf buffers)
-          (when-let* ((win (get-buffer-window buf)))
-            (delete-window win)))
-      (self/panel-dired)
-      (self/open-terminal)
-      (agent-shell)))
-  (when-let* ((main (seq-find
-                     (lambda (w) (not (window-parameter w 'window-side)))
-                     (window-list (selected-frame)))))
-    (select-window main)))
+         (buffers (self/panels--buffers root)))
+    (if (self/panels--visible-p buffers)
+        (self/panels--hide buffers)
+      (self/panels--open)))
+  (self/panels--focus-main))
 
 (defun self/split-window-right-follow ()
   "向右分屏并把焦点移到新窗口（VSCode Ctrl+\\）。

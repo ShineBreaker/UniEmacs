@@ -106,14 +106,14 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-theme.el | `self/color-scheme--init` | android, windows, linux | 三平台各自的初始模式与跟随入口 |
 | self-modeline.el | `self/modeline-refresh` | gui | 图形帧状态行 |
 | self-modeline.el | `self/modeline--tooltip-hide` | tty | 终端 tooltip 清理特化 |
-| self-help-zh.el | which-key 触屏覆盖 `when` | android | 触屏 which-key 布局 |
+| self-help-zh.el | which-key 触屏覆盖 `when` | android | 触屏 which-key 布局与 20 秒绝对计时兜底 timer |
 | self-dashboard.el | `self/dashboard--icon` | gui | 图形 NF 图标，tty 空串 |
-| self-dashboard.el | `self/dashboard--nav-buttons` | gui, android | 桌面四钮 vs 移动端新笔记/收件箱/议程/笔记四钮；每行两钮居中 |
+| self-dashboard.el | `self/dashboard--nav-buttons` | gui, tty, android | 桌面图形帧四钮（知识库按钮按 agenote 能力可选，无则替换为导览）vs 移动端新笔记/收件箱/议程/笔记四钮；每行两钮居中 |
 | self-dashboard.el | `self/dashboard-insert-permission-notice` | android | 存储权限未授予时的警示行 |
 | self-dashboard.el | `self/dashboard--line-width` | gui, tty | 像素量法 vs 终端列宽校正 |
-| self-dashboard.el | `self/dashboard--decorate-headings` | android | 触屏标题装饰 |
+| self-dashboard.el | `self/dashboard--heading-keys` | android | 桌面端标题行右贴快捷键，Android 自绘窄屏不右贴 |
 | self-dashboard.el | 视觉层 `if` | android | 触屏整块视觉重排 |
-| self-neomacs.el | 整个文件体 `when` | neomacs, gnu | Neomacs 专属渲染适配；GNU 下整模块空转，键位也不注册 |
+| personal/self-neomacs.el | 整个文件体 `when` | neomacs, gnu | Neomacs 专属渲染适配；GNU 下整模块空转，键位也不注册 |
 
 ### touch
 
@@ -132,7 +132,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 |------|------|------|----------|
 | self-org.el | `self/org--toggle-link-previews` | gui | 逐帧链接预览开关 |
 | self-org.el | `self/org-capture--roam-file` | android | 触屏 capture 落点 |
-| self-org.el | `self/org--install-capture-templates` | android | Android 只保留隐藏 kq/kp 模板；桌面保留完整模板 |
+| self-org.el | `self/org--capture-template-list` | android | Android 只保留隐藏 kq/kp 模板；桌面保留完整模板与个人扩展模板 |
 | self-org.el | `self/new-note` / `self/inbox-open` 内键盘拉起 `when` | android | 触屏直达后主动拉起虚拟键盘 |
 | self-org.el | org-protocol `when` | android | 空闲加载 + server 侧 advice |
 | self-org.el | `self/org-modern--apply-display` | tty | 终端 org-modern 星号/表格降级 |
@@ -177,14 +177,14 @@ prog 域**没有平台谓词分支**——它的适配是环境探测型（§5�
 - **profile 差异不在这张矩阵里**：minimal / portable / standard / ide 的取舍
   由 manifest（`profiles/<档>.el`）决定，模块用 `Profiles:` 头声明归属，不用
   平台谓词。平台 × 档位是两条正交轴（AGENTS.md §2）。
-- **Guix 专属工具靠 profile 门控，不靠平台谓词**：desktop/self-apps.el 的
-  `guix.el` 只是 `use-package guix :defer t`，进 standard/ide 档清单；非 Guix
+- **Guix 专属工具靠 profile 门控，不靠平台谓词**：personal/self-apps.el 的
+  `guix.el` 只是 `use-package guix :defer t`，随个人可选层加载；非 Guix
   机器上包照装、命令闲置，模块内没有 `guix` 谓词分支。这是档位取舍，不是平台
   分支——别给它打标记。
 - **包版本差异不分支**：用 `fboundp` / `boundp` 能力守卫（如 org-roam 2.2 vs
   2.3 的连接器变量），不是平台分支。
 - **前端差异允许集中成独立模块**：Neomacs 的渲染变量与函数在 GNU Emacs 里
-  根本不存在，逐分支守卫会满天飞；`self-neomacs.el` 按 AGENTS.md 的模块边界
+  根本不存在，逐分支守卫会满天飞；`modules/personal/self-neomacs.el` 按 AGENTS.md 的模块边界
   单独成文件，用 `self:neomacs-p` 守卫整个文件体，GNU 下空转。
 - **新增平台分支的流程**：① 在本矩阵对应域表登记一行（文件 + 符号 + 平台 +
   内容）；② 在源码分支形式上方加 `;; Platform:`（前端用 `;; Frontend:`）标记；

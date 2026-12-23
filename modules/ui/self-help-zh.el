@@ -50,7 +50,7 @@
 ;;   `<f1> ?' 呼出速查表：正文分组来自 `self/binding-help-sections'（由
 ;;   self/bind 收集的 `self:binding-spec' 派生），Magit 状态页速查卡是静态
 ;;   数据——状态页内的单键（s 暂存、c 提交、P 推送等）不经过 self/bind 声明。
-;;   想核对某个键的实时行为，在状态页按 C-h k 再按那个键。帮助窗口内按 q
+;;   想核对某个键的实时行为，在状态页按 <f1> k 再按那个键。帮助窗口内按 q
 ;;   退出（special-mode 绑定）。
 ;;
 ;; · Which-key 注册（`self/which-key-apply-descriptions'）
@@ -62,7 +62,7 @@
 ;; · Which-key 视觉层（`self/which-key-*' 一族，含触屏分页）
 ;;   which-key 本体与其中文描述的注册机制在 self-keys；本模块负责它在屏幕上
 ;;   怎么呈现：触屏没有 C-h，故自绘一页「[ 上一页 ] [ 下一页 ]」胶囊按钮，
-;;   并把 tap 事件按前缀+mouse 的组合序列分发过去。桌面端用 C-h 翻页，
+;;   并把 tap 事件按前缀+mouse 的组合序列分发过去。桌面端由 which-key 原生翻页
 ;;   不依赖这层，但它无平台副作用，故按档位（portable / standard）而非平台归属。
 
 ;;; Code:
@@ -71,6 +71,9 @@
                   "从 `self:binding-spec' 生成帮助分组。")
 (declare-function self/isearch-forward-dwim "self-completion"
                   "启动增量搜索，有活跃选区时把选区文本填入搜索串。")
+(declare-function self/emacs-tour "self-discover")
+(declare-function outline-minor-mode "outline")
+(declare-function outline-cycle "outline")
 (declare-function which-key-add-key-based-replacements "which-key"
                   "为 KEY 注册中文描述。")
 (declare-function which-key-add-major-mode-key-based-replacements "which-key"
@@ -300,50 +303,138 @@ cons 格，BINDING 若是子 keymap 则递归下去，PROPS 里只有 :help 的�
 
 ;; ─── 快捷键帮助 ───────────────────────────────────────────────────────
 
+(defun self/help--goto-section (title)
+  "在当前帮助 buffer 跳到分组 TITLE 的标题行。"
+  (goto-char (point-min))
+  (when (re-search-forward
+         (concat "^═+ " (regexp-quote title) " ═+$") nil t)
+    (beginning-of-line)))
+
+(defun self/help--make-link (label action help)
+  "生成可点击文本 LABEL：鼠标点击或回车执行交互命令 ACTION。"
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "RET") action)
+    (define-key map [mouse-1] action)
+    (define-key map [mouse-2] action)
+    (propertize label 'face 'link 'mouse-face 'highlight 'follow-link t
+                'keymap map 'help-echo help)))
+
+(defun self/help--insert-header ()
+  "插入帮助页标题与 `self:help-introduction' 导读段落。"
+  (insert "\n")
+  (insert (propertize "快捷键参考\n\n"
+                      'face '(:height 1.5 :weight bold)))
+  (dolist (paragraph self:help-introduction)
+    (insert paragraph "\n"))
+  (insert "\n"))
+
+(defun self/help--insert-tour-entry ()
+  "插入新手 5 分钟上手路径与 `self/emacs-tour` 可点击入口。"
+  (insert (propertize "新手 5 分钟上手路径\n"
+                      'face '(:weight bold :height 1.2)))
+  (insert "  1. 打开互动导览：")
+  (insert (self/help--make-link
+           "[C-c h t] Emacs 纯正体验导览"
+           (lambda ()
+             (interactive)
+             (if (fboundp 'self/emacs-tour)
+                 (call-interactively #'self/emacs-tour)
+               (message "当前档位未加载 self/emacs-tour")))
+           "3 分钟体验窄化、寄存器、宏、矩形、Ediff、Occur、WDired"))
+  (insert "（或 M-x self/emacs-tour）\n")
+  (insert "  2. 按 TAB 折叠/展开下方任一分组，按 RET 或点击目录跳转。\n")
+  (insert "  3. 在本配置里 C-h/C-j/C-k/C-l 是左/下/上/右移动，帮助前缀是 <f1>。\n\n"))
+
+(defun self/help--insert-toc (sections magit-p)
+  "插入可点击的分组目录；SECTIONS 来自 `self:binding-help-sections'。"
+  (insert (propertize "分组目录（点击或回车跳转）\n"
+                      'face '(:weight bold :height 1.2)))
+  (insert "  ")
+  (let ((count 0))
+    (dolist (section sections)
+      (let ((title (car section)))
+        (insert (self/help--make-link
+                 (format "[%s]" title)
+                 (lambda ()
+                   (interactive)
+                   (self/help--goto-section title))
+                 (format "跳到「%s」" title)))
+        (insert "  ")
+        (setq count (1+ count))
+        (when (zerop (% count 3))
+          (insert "\n  "))))
+    (when magit-p
+      (insert (self/help--make-link
+               "[Magit 状态页速查]"
+               (lambda ()
+                 (interactive)
+                 (self/help--goto-section "Magit 状态页速查"))
+               "跳到 Magit 状态页速查卡")))
+    (insert "\n\n")))
+
+(defun self/help--insert-section (section)
+  "插入一个帮助分组 SECTION 及其键位行。"
+  (insert (propertize (format "═══ %s ═══" (car section))
+                      'face '(:inherit font-lock-keyword-face :weight bold :height 1.2)))
+  (insert "\n\n")
+  (dolist (binding (cdr section))
+    (insert (format "  %-24s %s\n"
+                    (propertize (car binding) 'face 'font-lock-keyword-face)
+                    (cdr binding))))
+  (insert "\n"))
+
+(defun self/help--insert-magit ()
+  "插入静态 Magit 状态页速查卡。"
+  (insert (propertize "═══ Magit 状态页速查 ═══"
+                      'face '(:inherit font-lock-keyword-face :weight bold :height 1.2)))
+  (insert "\n\n")
+  (dolist (note self:help-magit-notes)
+    (insert (format "  %s\n" note)))
+  (insert "\n")
+  (dolist (binding self:help-magit-keys)
+    (insert (format "  %-24s %s\n"
+                    (propertize (car binding) 'face 'font-lock-keyword-face)
+                    (cdr binding))))
+  (insert "\n"))
+
+(defun self/help--insert-footer ()
+  "插入帮助页底部操作提示。"
+  (insert (propertize "提示:" 'face '(:weight bold)))
+  (insert " 按 ")
+  (insert (propertize "q" 'face 'font-lock-keyword-face))
+  (insert " 关闭此帮助窗口\n"))
+
+(defun self/help--setup-outline ()
+  "开启 outline-minor-mode，并按 TAB 折叠/展开当前分组。"
+  (require 'outline)
+  (setq-local outline-regexp "^═+ ")
+  (setq-local outline-level (lambda () 1))
+  (outline-minor-mode 1)
+  (let ((map (copy-keymap (current-local-map))))
+    (define-key map (kbd "TAB") #'outline-cycle)
+    (use-local-map map)))
+
 (defun self/show-help ()
-  "显示完整的快捷键帮助（交互命令：`M-x self/show-help'，键位 `C-c h ?'）。"
+  "显示完整的快捷键帮助（交互命令：`M-x self/show-help'，键位 `<f1> ?'）。"
+  (interactive)
   (let ((buf (get-buffer-create "*Shortcuts Help*")))
     (with-current-buffer buf
       (let ((inhibit-read-only t))
         (erase-buffer)
         (special-mode)
-        (insert "\n")
-        (insert (propertize "快捷键参考\n\n"
-                            'face '(:height 1.5 :weight bold)))
-        (dolist (paragraph self:help-introduction)
-          (insert paragraph "\n"))
-        (insert "\n")
-        ;; 分组与条目全部由 `self/binding-help-sections' 从键位声明表派生，
-        ;; 因此新增 `self/bind' 声明即自动进本页，无需改本函数。
-        (dolist (section (self/binding-help-sections))
-          (insert (propertize (format "═══ %s ═══" (car section))
-                              'face '(:inherit font-lock-keyword-face :weight bold :height 1.2)))
-          (insert "\n\n")
-          (dolist (binding (cdr section))
-            (insert (format "  %-24s %s\n"
-                            (propertize (car binding)
-                                        'face 'font-lock-keyword-face)
-                            (cdr binding))))
-          (insert "\n"))
+        (self/help--insert-header)
+        (self/help--insert-tour-entry)
+        (let ((sections (self/binding-help-sections)))
+          (self/help--insert-toc sections self:help-magit-keys)
+          (dolist (section sections)
+            (self/help--insert-section section)))
         (when self:help-magit-keys
-          (insert (propertize "═══ Magit 状态页速查 ═══"
-                              'face '(:inherit font-lock-keyword-face :weight bold :height 1.2)))
-          (insert "\n\n")
-          (dolist (note self:help-magit-notes)
-            (insert (format "  %s\n" note)))
-          (insert "\n")
-          (dolist (binding self:help-magit-keys)
-            (insert (format "  %-24s %s\n"
-                            (propertize (car binding)
-                                        'face 'font-lock-keyword-face)
-                            (cdr binding))))
-          (insert "\n"))
-        (insert (propertize "提示:" 'face '(:weight bold)))
-        (insert " 按 ")
-        (insert (propertize "q" 'face 'font-lock-keyword-face))
-        (insert " 关闭此帮助窗口\n"))
+          (self/help--insert-magit))
+        (self/help--insert-footer)
+        (self/help--setup-outline))
       (goto-char (point-min)))
-    (pop-to-buffer buf)))
+    (pop-to-buffer buf)
+    buf))
 
 (defun self/open-config-source ()
   "打开本配置的架构设计文档（IDE「设置」的等价入口）。

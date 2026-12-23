@@ -23,7 +23,7 @@
 ;;
 ;; TypeScript / TSX / JSX、Rust、JSON、KDL、Markdown、Nix、YAML、Zig、
 ;; GDScript、Fish、C#、Guile Scheme，以及 PDF 浏览。所有语言模式均
-;; =:defer t=，只在打开对应后缀的文件时加载。Markdown 用传统 font-lock
+;; `:defer t`，只在打开对应后缀的文件时加载。Markdown 用传统 font-lock
 ;; 实现（不引 ts）；YAML 用 Emacs 31 内置的 yaml-ts-mode 并补了
 ;; =.yml.dist= 后缀；HTML 由能力表把 mhtml-ts-mode 升级到 html-mode，
 ;; 处理内嵌 JS/CSS。

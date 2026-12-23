@@ -13,8 +13,8 @@
 ;; 基础编辑体验设置 + 目录骨架 + Capture 模板装配 + org-appear /
 ;; org-modern / org-modern-indent 视觉现代化（GUI 下启用，tty 自动降级）+
 ;; Olivetti 沉浸写作 + 触屏 org 操作面板 + appt 议程提醒。
-;; 双链笔记（org-roam）与知识库适配（agenote）按功能内聚拆到
-;; self-roam.el 与 self-agenote.el。
+;; 双链笔记（org-roam）与个人知识库适配（agenote，位于 modules/personal/）
+;; 按功能内聚拆到 self-roam.el 与 self-agenote.el。
 ;;
 ;; 版本约束（保留理由，版本 pin 本身属 core 的包后端）：
 ;; · org 用 Emacs 内置版：31.1 内置 org 9.8 满足全部依赖（org-roam
@@ -28,7 +28,7 @@
 ;;   inbox.org   —— 灵感收件箱，快速记录未分类的零散想法；
 ;;   agenda/     —— 日程规划与任务清单（带具体执行日期的 TODO）；
 ;;   roam/       —— org-roam 长期双链笔记（见 self-roam.el）；
-;;   experiences/—— 知识库经验卡片（见 self-agenote.el）；
+;;   experiences/—— 知识库经验卡片（个人层 self-agenote.el）；
 ;;   babel/、tangle/ —— literate 配置自身的求值与 tangle 产物落盘处。
 ;; 首次加载时自动补齐，缺失目录会让 agenda 列表与 capture 写入直接报错。
 ;;
@@ -62,10 +62,10 @@
 ;; ─── 模板装配与加载顺序 ────────────────────────────────────────────
 ;;
 ;; `self/org--install-capture-templates' 走 setq 整表赋值（幂等），把本模块的
-;; 通用模板放在前面、self-agenote 的经验卡模板接在后面——org-capture 的模板
-;; 选择菜单按表序显示、用字母键选，顺序即语义。它在 org-capture 加载时跑一次；
-;; self-agenote 在本模块之后加载，装配完自己那三张卡会**再调一次**同一个函数
-;; 刷新整表（幂等，故不会重复累加）。
+;; 通用模板放在前面、`self/org-extra-capture-templates' 里个人扩展层注入的模板
+;; 接在后面——org-capture 的选择菜单按表序显示、用字母键选，顺序即语义。它在
+;; org-capture 加载时跑一次；个人层（self-agenote）加载后会**再调一次**同一个
+;; 函数刷新整表（幂等，故不会重复累加）。
 ;;
 ;; ─── TTY 降级与异常防御（两处）─────────────────────────────────────
 ;;
@@ -129,10 +129,10 @@
 (declare-function org-agenda-files "org-agenda")
 (defvar org-capture-templates)  ; org-capture.el（模板在其加载后设置）
 
-;; self-agenote 在本模块之后加载（见 Commentary「模板装配与加载顺序」），
-;; 它把经验卡模板放进这个变量，本模块装配总表时接在通用模板之后。
-(defvar self/agenote-capture-templates nil
-  "agenote 经验卡 capture 模板表（由 self-agenote.el 赋值）。")
+;; 个人扩展层（如 self-agenote.el 的三张经验卡）通过这个变量注入额外模板；
+;; 本模块装配总表时接在通用模板之后（桌面档）。
+(defvar self/org-extra-capture-templates nil
+  "个人扩展层注入的额外 capture 模板表（由 self-agenote.el 等赋值）。")
 
 ;; ─── 目录骨架 ──────────────────────────────────────────────────────
 
@@ -254,10 +254,9 @@ Android 下拉起系统软键盘。交互命令：M-x self/inbox-open / 仪表�
 ;;   org-capture-tpl-inbox  → 下方 self:org-capture-tpl-inbox
 ;;   org-capture-tpl-roam   → 下方 self:org-capture-tpl-roam
 ;;   org-capture-tpl-task-date / org-capture-tpl-event
-;;                            → 下方 self/org--install-capture-templates
-;;                              里的 kd / ke 两条
+;;                            → 下方 self:org-capture-tpl-agenda-task / -event 两条
 ;;   org-capture-tpl-experience-head / note / mistake / ascended
-;;                            → self-agenote.el 的三条经验卡模板
+;;                            → 个人层 self-agenote.el 的三条经验卡模板
 
 (defvar self/org-capture--roam-title nil
   "本次 capture 的 Roam 笔记标题，由目标文件函数写入、模板体读走。")
@@ -345,22 +344,10 @@ Android 上先拉起软键盘：触屏没有物理键盘，read-string 不主动
   "`org-capture-after-finalize-hook' 回调：清理本次 capture 的临时状态。"
   (setq self/org-capture--roam-title nil))
 
-;; Platform: android
-(defun self/org--install-capture-templates ()
-  "把本模块与 self-agenote 的模板装配进 `org-capture-templates'。
-桌面档通用模板在前、经验卡模板在后，org-capture 的模板选择菜单按此顺序显示；
-Android 档只保留无输入环节的隐藏模板（剪贴板速存、协议分享）。
-整表赋值（而非逐条 add-to-list）故本函数幂等：self-agenote 在本模块之后
-加载，装配完自己的三张卡会再调一次刷新整表，顺序依旧、条目不重复。"
-  (self/org--ensure-directories)
-  (let* ((hidden (list self:org-capture-tpl-clip self:org-capture-tpl-protocol))
-         (visible
-          (list self:org-capture-tpl-inbox
-                ;; kd / ke 的目标在每次采集时求值（目录可能刚被建好），
-                ;; 故传函数而非定义时的常量路径。
-                '("kd" "带日期任务 (agenda)" entry
-                  (file self/org-capture--agenda-file)
-                  "
+(defconst self:org-capture-tpl-agenda-task
+  '("kd" "带日期任务 (agenda)" entry
+    (file self/org-capture--agenda-file)
+    "
 * TODO %?
 SCHEDULED: %^t
 :PROPERTIES:
@@ -368,21 +355,43 @@ SCHEDULED: %^t
 :END:
 %i
 ")
-                '("ke" "日程事件 (agenda)" entry
-                  (file self/org-capture--agenda-file)
-                  "
+  "带日期任务模板（kd）：目标在每次采集时求值（目录可能刚被建好）。")
+
+(defconst self:org-capture-tpl-agenda-event
+  '("ke" "日程事件 (agenda)" entry
+    (file self/org-capture--agenda-file)
+    "
 * %?
 :PROPERTIES:
 :CREATED: %U
 :END:
 %i
 ")
-                self:org-capture-tpl-roam))
-         (templates
-          (if self:android-p
-              hidden
-            (append visible hidden self/agenote-capture-templates))))
-    (setq org-capture-templates templates))
+  "日程事件模板（ke）：目标在每次采集时求值。")
+
+;; Platform: android
+(defun self/org--capture-template-list (visible hidden)
+  "按平台拼出 `org-capture-templates' 整表。
+桌面档：VISIBLE 在前、HIDDEN 居中、`self/org-extra-capture-templates' 接尾；
+Android 档只保留 HIDDEN 无输入模板。"
+  (if self:android-p
+      hidden
+    (append visible hidden self/org-extra-capture-templates)))
+
+(defun self/org--install-capture-templates ()
+  "把本模块与个人扩展层的模板装配进 `org-capture-templates'。
+桌面档通用模板在前、`self/org-extra-capture-templates' 里的扩展模板在后，
+org-capture 的模板选择菜单按此顺序显示；Android 档只保留无输入环节的隐藏模板
+（剪贴板速存、协议分享）。整表赋值（而非逐条 add-to-list）故幂等：个人层
+加载后再调一次刷新整表，顺序依旧、条目不重复。"
+  (self/org--ensure-directories)
+  (let ((hidden (list self:org-capture-tpl-clip self:org-capture-tpl-protocol))
+        (visible (list self:org-capture-tpl-inbox
+                       self:org-capture-tpl-agenda-task
+                       self:org-capture-tpl-agenda-event
+                       self:org-capture-tpl-roam)))
+    (setq org-capture-templates
+          (self/org--capture-template-list visible hidden)))
   (add-hook 'org-capture-after-finalize-hook
             #'self/org-capture--clear-state))
 
@@ -669,7 +678,7 @@ self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语
         (insert "\n\n"))
       (goto-char (point-min))))
 
-  (defconst self/org--mode-line-buttons
+  (defconst self:org-mode-line-buttons
     `(("" "作" "Org 操作面板（TODO/排程/折叠/移动…）"
        self/org-actions-panel)
       ,@self/expreg--buttons)
@@ -679,7 +688,7 @@ self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语
 
   (defun self/org--mode-line-buttons ()
     "org 钮串。"
-    (mapconcat #'self/mode-line--button self/org--mode-line-buttons nil))
+    (mapconcat #'self/mode-line--button self:org-mode-line-buttons nil))
 
   (defun self/org--setup-mode-line ()
     "org buffer：右端钮组前插入「作」「选」钮。"
@@ -722,9 +731,13 @@ MIN-TO-APP/NEW-TIME/MSG 任一可为 list（多条议程同时到点）。"
     (appt-activate 1)
     (add-hook 'org-agenda-finalize-hook #'org-agenda-to-appt)
     (org-agenda-to-appt))
-  ;; 不挂绝对计时兜底：org-agenda 加载重（数秒），绝对计时会抢占
-  ;; 输入；提醒是尽力而为的增强，让位交互流畅度
-  (run-with-idle-timer 90 nil (lambda () (require 'org-agenda))))
+  ;; 非 daemon 会话不凭空强制加载 org-agenda（加载重）；daemon 侧排队到
+  ;; 90 秒空闲兜底，平时由 self-daemon 的分片空闲预热先行覆盖。
+  (when (daemonp)
+    (run-with-idle-timer
+     90 nil
+     (lambda ()
+       (require 'org-agenda)))))
 
 (provide 'self-org)
 ;;; self-org.el ends here
