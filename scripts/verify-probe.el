@@ -61,6 +61,11 @@
                        (apply #'= (mapcar #'string-width logo)))
             (error "仪表盘紧凑 logo 应为等宽 4 行: %S"
                    (mapcar #'string-width logo))))
+        (let ((rows (self/dashboard--nav-rows)))
+          (unless (and (= (length rows) 2)
+                       (apply #'= (mapcar #'length rows)))
+            (error "dashboard navigator 应为每行两钮: %S"
+                   (mapcar #'length rows))))
 
         ;; 3) tool-bar 安装（Android 启动时执行，桌面 init 不执行，显式跑
         ;;    一遍）。断言顺序（keymap 逆序存储，install 末尾反转，真机曾

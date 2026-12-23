@@ -108,7 +108,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-modeline.el | `self/modeline--tooltip-hide` | tty | 终端 tooltip 清理特化 |
 | self-help-zh.el | which-key 触屏覆盖 `when` | android | 触屏 which-key 布局 |
 | self-dashboard.el | `self/dashboard--icon` | gui | 图形 NF 图标，tty 空串 |
-| self-dashboard.el | `self/dashboard--nav-buttons` | gui, android | 桌面四钮 vs 移动端新笔记/收件箱/议程/笔记四钮 |
+| self-dashboard.el | `self/dashboard--nav-buttons` | gui, android | 桌面四钮 vs 移动端新笔记/收件箱/议程/笔记四钮；每行两钮居中 |
 | self-dashboard.el | `self/dashboard-insert-permission-notice` | android | 存储权限未授予时的警示行 |
 | self-dashboard.el | `self/dashboard--line-width` | gui, tty | 像素量法 vs 终端列宽校正 |
 | self-dashboard.el | `self/dashboard--decorate-headings` | android | 触屏标题装饰 |

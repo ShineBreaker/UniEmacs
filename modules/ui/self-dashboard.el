@@ -605,6 +605,20 @@ COMMAND 是命令符号，而 widget 以 (widget EVENT) 两参调用它，所以
          (self/org--ensure-directories)
          (dired self:org-roam-directory))))))
 
+(defun self/dashboard--nav-rows ()
+  "把 navigator 按钮按每行两枚分组（两端渲染共用）。"
+  (let ((row nil)
+        (rows nil)
+        (column 0))
+    (dolist (btn (self/dashboard--nav-buttons))
+      (push btn row)
+      (setq column (1+ column))
+      (when (= column 2)
+        (push (nreverse row) rows)
+        (setq row nil column 0)))
+    (when row (push (nreverse row) rows))
+    (nreverse rows)))
+
 (defun self/dashboard--nav-tag (icon title)
   "[] 按钮 tag：括号 dim、内文 bold；tty 无图标时内衬缩进对齐。"
   (concat (propertize "[" 'face 'self/dashboard-deco)
@@ -615,22 +629,23 @@ COMMAND 是命令符号，而 widget 以 (widget EVENT) 两参调用它，所以
           (propertize "]" 'face 'self/dashboard-deco)))
 
 (defun self/dashboard-insert-navigator ()
-  "自绘 navigator：把 `self/dashboard--nav-buttons' 的按钮横排，整行居中。"
+  "自绘 navigator：每行两枚按钮，逐行居中。"
   (insert "\n")
-  (let ((first t))
-    (dolist (btn (self/dashboard--nav-buttons))
-      (unless first (insert "  "))
-      (setq first nil)
-      (widget-create 'item
-                     :tag (self/dashboard--nav-tag (nth 0 btn) (nth 1 btn))
-                     :help-echo (nth 2 btn)
-                     :action (nth 3 btn)
-                     :button-face 'dashboard-items-face
-                     :mouse-face 'highlight
-                     :button-prefix "" :button-suffix ""
-                     :format "%[%t%]")))
-  (dashboard-center-text (line-beginning-position) (line-end-position))
-  (insert "\n"))
+  (dolist (row (self/dashboard--nav-rows))
+    (let ((first t))
+      (dolist (btn row)
+        (unless first (insert "  "))
+        (setq first nil)
+        (widget-create 'item
+                       :tag (self/dashboard--nav-tag (nth 0 btn) (nth 1 btn))
+                       :help-echo (nth 2 btn)
+                       :action (nth 3 btn)
+                       :button-face 'dashboard-items-face
+                       :mouse-face 'highlight
+                       :button-prefix "" :button-suffix ""
+                       :format "%[%t%]")))
+    (dashboard-center-text (line-beginning-position) (line-end-position))
+    (insert "\n")))
 
 ;; ─── 存储权限警示（官方 splash 提示的 dashboard 承接） ────────────
 
@@ -1060,7 +1075,7 @@ let 绑定请求级缓存变量,渲染结束自动丢弃,下次渲染重新扫�
           dashboard-item-names '(("Agenda for today:" . "待办")
                                  ("Recent Files:" . "最近文件")
                                  ("Projects:" . "项目"))
-          dashboard-navigator-buttons (list (self/dashboard--nav-buttons)))
+          dashboard-navigator-buttons (self/dashboard--nav-rows))
     ;; 下面三处都是 advice，因为改的都是插件内部行为而不是它的 API：
     ;; 1. shorten-path 只按版心宽度截断，做不了「先压中间目录再截首」的
     ;;    两级降级——plugin 把缩进规则写死在函数体里，没有可配的钩子。
