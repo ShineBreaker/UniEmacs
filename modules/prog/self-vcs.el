@@ -343,10 +343,11 @@ Dired 的 `..'/`.' 行显式拒绝（等价暂存整个仓库，超出意图）�
 (when (fboundp 'vc-auto-revert-mode)
   (vc-auto-revert-mode 1))
 
-;; Forge 随 Magit 一同加载，在状态页提供 Issue 与 PR 关联。
-;; 装包由 profile manifest 负责，此处只声明加载时机。
+;; Forge 随 Magit 按需加载，在状态页提供 Issue 与 PR 关联。
+;; 装包由 profile manifest 负责，这里只声明延迟加载时机：去掉 :demand t
+;; 避免配置加载期就拉进 forge，首次按需唤起时才加载。
 (use-package forge
-  :demand t
+  :defer t
   :after magit)
 
 ;; magit-fast 把 magit status 里最贵的 untracked/unstaged/staged/recent
