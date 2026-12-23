@@ -43,7 +43,7 @@ verify: probe glyph-check
     done
 
 # 启动后路径探针（portable 档）：batch 冒烟不触发的路径——tool-bar 按钮
-# 安装、图标资产解析、仪表盘首屏数据、mode-line 钮组构造——在桌面沙箱里
+# 安装、图标资产解析、Flomo 首屏渲染/写读、mode-line 钮组构造——在桌面沙箱里
 # 显式跑一遍。判定同 verify：哨兵行缺失即失败。
 probe:
     #!/usr/bin/env bash

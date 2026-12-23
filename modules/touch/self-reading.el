@@ -26,6 +26,9 @@
 (declare-function android-browse-url "android-win")
 (declare-function browse-url-default-browser "browse-url")
 (declare-function eww-back-url "eww")
+(declare-function nov-goto-toc "nov")
+(declare-function text-scale-increase "face-remap")
+(declare-function text-scale-decrease "face-remap")
 (defvar eww-current-url)
 
 (defun self/browse-url-external (url)
@@ -56,6 +59,25 @@
   (self/mode-line--add-local-buttons #'self/eww--mode-line-buttons))
 
 (add-hook 'eww-mode-hook #'self/eww--setup-mode-line)
+
+;; ─── nov 触屏钮：目录 / 字号 / 退出 ────────────────────────────────
+
+(defconst self/nov--buttons
+  '(("\uF02E" "目" "目录 / 章节导航 (nov-goto-toc)" nov-goto-toc)
+    ("\uF067" "大" "放大字号" text-scale-increase)
+    ("\uF068" "小" "缩小字号" text-scale-decrease)
+    ("\uF00D" "退" "退出阅读 (quit-window)" quit-window))
+  "nov mode-line 钮表：(NF 字形 tty 回退 帮助 命令)。")
+
+(defun self/nov--mode-line-buttons ()
+  "nov mode-line 钮串。"
+  (mapconcat #'self/mode-line--button self/nov--buttons nil))
+
+(defun self/nov--setup-mode-line ()
+  "nov buffer：右端钮组前插入目录 / 字号 / 退出钮。"
+  (self/mode-line--add-local-buttons #'self/nov--mode-line-buttons))
+
+(add-hook 'nov-mode-hook #'self/nov--setup-mode-line)
 
 (defvar shr-sliced-image-height)  ; 内置 shr.el
 

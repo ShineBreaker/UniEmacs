@@ -13,13 +13,13 @@ Android 原生 Emacs（GNU Emacs 30.2+，包名 `org.gnu.emacs`）上的部署�
 
 纯触屏交互，组件用官方分层：
 
-- **tool-bar**（底部，官方）按 buffer 上下文切换两套按钮（各 10 钮，单行不换行）：基础栏（仪表盘/其他 buffer）= 修饰键栏开关、打开、保存、复制、粘贴、剪切、搜索、深浅主题、配置文件夹(dired)、剪贴板速存；org 笔记栏 = 修饰键栏开关、保存、撤销、重做、复制、粘贴、剪切、搜索、文档内导航（大纲/章节）、折叠/展开当前标题。图标为 [Papirus](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) symbolic 矢量 SVG（加载时按深浅主题重着色直渲，无 librsvg 构建回退中灰 PNG 兜底；`just icons` 幂等重建，上游 GPL-3.0，来源见 `data/icons/README.md`；复制剪切有选区作用于选区、无选区作用于当前行；撤销/重做在笔记栏有独立钮，modbar 的 `C-z`/`C-S-z` 同样可用）。
-- **modifier-bar**（官方）承载修饰键（tap 后下一个输入带修饰）。
-- **mode-line** 承载命令入口与 buffer/窗口控制——命 执行任意命令（M-x，触屏下先唤出虚拟键盘；dired 下隐藏，给文件操作钮留宽）、寻 文档内导航、» which-key 翻页、换 切换缓冲区、✕ 关闭当前 buffer 及其窗口（仅剩主窗时只关 buffer）。
+- **tool-bar**（底部，官方）按 buffer 上下文切换两套按钮（各 10 钮，单行不换行）：基础栏（速记/其他 buffer）= 修饰键栏开关、打开、保存、复制、粘贴、剪切、搜索、深浅主题、配置文件夹(dired)、剪贴板速存；org 笔记栏 = 修饰键栏开关、保存、撤销、重做、复制、粘贴、剪切、搜索、文档内导航（大纲/章节）、折叠/展开当前标题。图标为 [Papirus](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) symbolic 矢量 SVG（加载时按深浅主题重着色直渲，无 librsvg 构建回退中灰 PNG 兜底；`just icons` 幂等重建，上游 GPL-3.0，来源见 `data/icons/README.md`；复制剪切有选区作用于选区、无选区作用于当前行；撤销/重做在笔记栏有独立钮，modbar 的 `C-z`/`C-S-z` 同样可用）。
+- **modifier-bar**（官方）承载修饰键（tap 后下一个输入带修饰），默认隐藏；首次点 tool-bar「修」钮时才启用并按主题重绘徽章。
+- **mode-line** 承载命令入口与 buffer/窗口控制——命 打开触屏命令面板（含 M-x 入口；dired 下隐藏，给文件操作钮留宽）、寻 文档内导航、» which-key 翻页、换 切换缓冲区、✕ 关闭当前 buffer 及其窗口（仅剩主窗时只关 buffer）。
 - **org buffer 局部钮**——「作」（操作面板：新笔记/收件箱/TODO/排程/截止/计时/插标题/移动/升降级/折叠/跳转/标签/链接）与「选」（expreg 语义扩选，连点 词→句→段 逐级扩大）；其余 text/prog buffer 同样带「选」。
 - **折叠双击**——org（及 outline）标题行双击/短间隔连点两下切换子树展开与收起；普通正文双击仍按原有选词行为，点击链接/按钮不走此路径。
 - **补全列表**（M-x/找文件/consult）——候选可直接点选（vertico-mouse，tap=选中，tap 输入区照常唤键盘）。
-- **仪表盘**（启动首屏）——左侧紧凑 braille logo + 右侧问候/小句与日期/启动信息两行，下方 navigator 四入口 [新笔记] [收件箱] [议程] [笔记]（每行两枚居中，窄屏不换行挤压）；「新笔记」在 roam/ 新建空白 org 文件并直接进入编辑（不弹抓笔记模板面板，Android 自动拉起键盘）；「收件箱」打开 inbox.org 定位末尾续写；最近文件按目录首字母缩写显示、本周日程、最近 Roam 笔记（无 `#+title:` 时取首个非空正文行作标题），条目直接点按打开。
+- **Flomo 速记首屏**（启动首屏）——纯内建顶栏（日期 + 问候 + 刷新/深浅色）与可写输入区，三颗速记大钮 [发送闪念]（`C-c C-c` 或钮，纯文本追加 inbox.org，不加载 org）/ [剪贴板速存] / [新长笔记]；扩展坞两行入口 [收件箱] [双链] [议程] / [命令面板] [Markdown] [EPUB] 与辅助 [笔记目录] [性能自检]，全部按需懒加载；下方为最近 5 条速记（点按跳到收件箱对应条目）与最近 4 篇笔记（目录一次 stat + 读前 4KB 标题，零 SQLite 开销）。
 
 ## 1. APK 选择
 
@@ -50,7 +50,7 @@ termux 版 Emacs 在 `https://ftp.gnu.org/gnu/emacs/android/termux/`（国内镜
 
 ## 3. 权限
 
-**存储**：未授予时启动仪表盘顶部会出现可点警示行，点按弹出官方授权面板（「所有文件访问」或按目录授权到 `/content/storage/`）；也可随时 `M-x self/android-request-storage-access`。手动路径：设置 → 特殊应用访问 → 所有文件访问 → 授予 Emacs。授予后 `/storage/emulated/0/`（= `/sdcard/`）可 POSIX 直读直写。未授予时 org 目录静默回退到 Emacs 私有目录（能写但不在 Syncthing 同步范围）。
+**存储**：未授予时启动 Flomo 速记首屏顶部会出现可点警示行，点按弹出官方授权面板（「所有文件访问」或按目录授权到 `/content/storage/`）；也可随时 `M-x self/android-request-storage-access`。手动路径：设置 → 特殊应用访问 → 所有文件访问 → 授予 Emacs。授予后 `/storage/emulated/0/`（= `/sdcard/`）可 POSIX 直读直写。未授予时 org 目录静默回退到 Emacs 私有目录（能写但不在 Syncthing 同步范围）。
 
 **通知**：议程提醒走系统通知（`android-notifications-notify`，org agenda 的 deadline/scheduled/时间戳到点项在 agenda 加载时建表、每次刷新重建）。Android 13+ 首次弹通知时系统会询问是否允许；进程被系统杀掉则提醒失效（Emacs 靠常驻通知保命，存活率尚可但不保证）。
 
@@ -120,27 +120,27 @@ M-x org-roam-db-sync   ; 从 org 文件重建 db（db 在缓存区，不随 Sync
 (executable-find "git")          ; Termux 协作是否生效
 (native-comp-available-p)        ; 预计 nil，配置不依赖 .eln
 (executable-find "sqlite3")      ; org-roam 依赖（CLI 后端，非内置模块）
-(self/perf-report)               ; 关键路径耗时实测（列笔记目录/仪表盘首屏数据）
+(self/perf-report)               ; 关键路径耗时实测（列笔记目录/速记最近笔记/模块耗时）
 ```
 
 行为回归：
 
-- dashboard 点「搜」→ 默认检索目录应为 org 根而非共享存储根（后者全盘扫描分钟级）。
+- 速记首屏「命令面板」的「搜索」或工具栏「搜」→ 默认检索目录应为 org 根而非共享存储根（后者全盘扫描分钟级）。
 - 编辑文件不保存直接切后台 ≥30s → 回来后文件已自动落盘（`auto-save-visited-mode`）。
 - `M-x self/deploy-diagnose` → 「sqlite3 CLI 可用」「ripgrep (rg) 可用」行显示路径；「外部存储权限」行显示已授予/未授予；「Termux home 可访问」「Termux bin 存在」行均为 t。
-- 未授予存储权限时重启 → dashboard 顶部出现「未授予存储权限」警示行，点按弹出授权面板。
+- 未授予存储权限时重启 → Flomo 速记首屏顶部出现「未授予存储权限」警示行，点按弹出授权面板。
 - agenda 含今日带时刻的 SCHEDULED/DEADLINE 条目 → 到点弹系统通知（通知栏可见，点击回 Emacs）。
 - 浏览器分享 `org-protocol://capture?url=...&title=...&body=...` 到 Emacs → 直接落 inbox（`kp` 模板，不弹编辑）。
 - eww 打开网页 → mode-line 出现「退」「外」两钮；「外」把当前页交给系统浏览器。
-- 「命」→ M-x 列表 / 「开」→ 文件列表 → 候选项 tap 直接选中（不再无响应）；点选后不额外弹键盘，点输入行才唤键盘。
+- 「命」→ 触屏命令面板（含 M-x 入口）/「开」→ 文件列表 → 候选项 tap 直接选中（不再无响应）；点选后不额外弹键盘，点输入行才唤键盘。
 - modbar 依次点 Ctrl、z → 撤销一步（undo-only 到最早即停，不反向）；Ctrl+Shift+z → 重做。
 - org buffer → mode-line 出现「作」「选」两钮：「作」弹操作面板，点「TODO 循环」等直接作用于源 buffer；「选」在词上连点逐级扩选。
 - 「作」→「排程/截止」→ 弹出日期选择：日历 tap 与 `+3d`/`tomorrow` 式键盘输入都可用，任一能完成即算通过。
-- 仪表盘点「新笔记」→ 不出现抓笔记模板选择面板，直接进入空白 org buffer 并弹键盘；输入首行并保存后返回仪表盘，最近笔记显示该首行（无 `#+title:` 回退首行）。
-- 仪表盘点「收件箱」→ 打开 inbox.org 光标定位末尾并弹键盘，可直接续写；Android 档 `org-capture-templates` 不再注册可见的 `ki/kd/ke/kr` 模板，但工具栏「速」剪贴板速存（`kq`）与协议分享（`kp`）仍可直接落 inbox。
+- 速记首屏点「新长笔记」→ 不出现抓笔记模板选择面板，直接进入空白 org buffer 并弹键盘；输入首行并保存后回速记首屏，刷新后最近笔记显示该首行（无 `#+title:` 回退首行）。
+- 速记首屏点「收件箱」→ 打开 inbox.org 光标定位末尾并弹键盘，可直接续写；Android 档 `org-capture-templates` 不再注册可见的 `ki/kd/ke/kr` 模板，但工具栏「速」剪贴板速存（`kq`）与协议分享（`kp`）仍可直接落 inbox。
 - org 标题行双击/连点两下 → 子树展开，再次双击收起；普通正文双击仍选词；点击标题内链接/按钮行为不变。
-- org buffer 底部工具条切到笔记栏（含撤/重/纲/折 等 10 钮），仪表盘与其他 buffer 用基础栏（含开/存 等 10 钮）；两套各 10 钮在手机上保持单行不换行；「折」切换当前标题或全局折叠；「纲」打开文档内导航；点「色」后两套工具条图标均按新主题色重着色。
-- 新笔记/收件箱入口集中在仪表盘导航与 org「作」面板；面板还可用计时（开始/停止/跳转）按钮并保留原 TODO/排程/折叠/标签/链接操作。
+- org buffer 底部工具条切到笔记栏（含撤/重/纲/折 等 10 钮），速记首屏与其他 buffer 用基础栏（含开/存 等 10 钮）；两套各 10 钮在手机上保持单行不换行；「折」切换当前标题或全局折叠；「纲」打开文档内导航；点「色」后两套工具条图标均按新主题色重着色。
+- 新笔记/收件箱入口集中在速记首屏扩展坞与 org「作」面板；面板还可用计时（开始/停止/跳转）按钮并保留原 TODO/排程/折叠/标签/链接操作，并补齐查双链/反向链接/插双链/今日议程。
 
 ## 8. 常见问题
 
@@ -159,8 +159,8 @@ M-x org-roam-db-sync   ; 从 org 文件重建 db（db 在缓存区，不随 Sync
   adb shell "settings put global settings_enable_monitor_phantom_procs false"
   ```
 - **init 出错无法启动（官方逃生通道）**：Android 无命令行参数，可用系统设置里 Emacs 的偏好设置界面以 `--quick`（跳过 init）或 `--debug-init` 启动（Android 7+：设置 → 应用 → Emacs 的应用信息页入口；旧系统：桌面「Emacs options」图标，因厂商而异）。若报转储文件（dump file）损坏，同一界面可删除 Emacs 文件目录中的转储文件修复；也可用任意文件管理器经 Emacs 导出的 documents provider 直接改名/删除 init 文件。
-- **从其他 app 打开文件**：emacsclient 包装程序把文件转交给运行中的 Emacs 会话，要求 server 在跑（配置已在 Android 下默认启用）；Emacs 未运行时首次打开会拉起完整启动，之后即可正常转交。
-- **从浏览器/其他 app 分享链接进 Emacs**：wrapper 同时注册了 `org-protocol://` handler；分享到 `org-protocol://capture?url=...&title=...&body=...` 直接落入 inbox（`kp` 模板，不弹编辑）。需 Emacs 已运行且 server 在跑（Android 下默认启用）。分享纯文本时标题取正文首行。
+- **从其他 app 打开文件**：系统把文件作为启动参数交给 Emacs；手机端不常驻 emacsclient server，每次打开应用都是冷启动。
+- **从浏览器/其他 app 分享链接进 Emacs**：wrapper 同时注册了 `org-protocol://` handler；分享到 `org-protocol://capture?url=...&title=...&body=...` 直接落入 inbox（`kp` 模板，不弹编辑）。手机端不常驻 server，协议在 Emacs 启动/会话内处理。分享纯文本时标题取正文首行。
 - **按音量键没有调音量**：Emacs 默认把音量下键留作「无键盘 quit」——键盘忙碌/卡死时双击音量下键可中断（`android-quit-keycode` 可换键）。想让音量键恢复正常调音量，设 `(setq android-pass-multimedia-buttons-to-system t)`（代价：失去该 quit 兜底）。
 - **想授予 Emacs 某个目录而非整个存储**：`M-x android-request-directory-access`（内置命令）调系统文件选择器，授权目录挂在 `/content/storage/` 下。
 - **底部栏切换闪动**：切换会重算 frame 布局，若真机上明显需迭代。
@@ -181,7 +181,7 @@ just glyph-check  # 只做图标字形覆盖检查（无 Maple 字体时跳过�
 HOME=$(pwd)/.sandbox UNI_EMACS_PROFILE=portable emacs --batch -q \
   -l early-init.el -l init.el </dev/null
 
-# 启动后路径探针（仪表盘首屏 / 图标资产 / tool-bar 安装，batch 冒烟不覆盖）
+# 启动后路径探针（Flomo 首屏 / 图标资产 / tool-bar 安装，batch 冒烟不覆盖）
 HOME=$(pwd)/.sandbox emacs --batch -q -l scripts/verify-probe.el </dev/null
 
 # byte-compile 单模块（必须先加载完整配置，否则误报）

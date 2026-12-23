@@ -5,7 +5,7 @@
 
 ;;; Commentary:
 ;; Profiles: portable
-;; Requires: self-glyph, self-touch, self-completion, self-editing, self-session
+;; Requires: self-glyph, self-session, self-editing, self-completion
 ;; Packages: （主题已统一到 self-theme，无第三方包）
 ;;
 ;; 移植自移动端配置（主题、mode-line 两段从桌面配置简化而来）：
@@ -17,18 +17,16 @@
 ;; · 去 frame 标题（信息由 mode-line 承担）
 ;; · 移动端数据保全兜底（失焦保存本体已上提 self-session）
 ;;
-;; 与 self-touch / self-completion 的交叉引用都是 declare-function 级的
-;; 惰性引用（mode-line 按钮表里的命令，只在用户点击时求值），两个模块
-;; 谁先加载都成立，profile 的 require 顺序不必为它们让步。
+;; mode-line 按钮命令与其他模块的交叉引用都是 declare-function 级的惰性
+;; 引用（只在用户点击时求值）；本模块按 profile 契约先于 self-touch /
+;; self-touch-completion / self-help-zh 加载，不反向依赖它们。
 ;;
 ;; 文件中段「编辑行为」里的基础编辑开关（覆盖选区 / 电配对 / 括号高亮 /
 ;; CJK 类别折行）与软换行已归 self-editing 唯一声明，本模块只留移动端专属
 ;; 的行号与锁文件策略。
 ;;
-;; 文件末段「会话持久化」从移动端配置的 misc 段并入——recentf /
-;; savehist / saveplace 与上面的兜底手段同属一条数据保全链，拆开反而
-;; 不内聚。桌面档的历史持久化归底座层的
-;; self-session，两档不共载。
+;; 会话持久化（recentf / savehist / saveplace）由底座 self-session 统一
+;; 管理，本模块不重复设点。
 
 ;;; Code:
 
@@ -79,12 +77,12 @@
   (interactive)
   (consult-buffer))
 
-(declare-function self/which-key-next-page "self-completion")
+(declare-function self/which-key-next-page "self-help-zh")
 (declare-function self/glyph "self-glyph")
 (declare-function consult-org-heading "consult")
 (declare-function consult-imenu "consult")
 (declare-function consult-line "consult")
-(declare-function self/touch-show-keyboard "self-touch")
+(declare-function self/mobile-command-palette "self-touch-completion")
 
 (defun self/mode-line-navigate ()
   "当前文档内导航：org 大纲 / epub 章节 / 其余本页搜索。"
@@ -95,10 +93,9 @@
    (t (consult-line))))
 
 (defun self/mode-line-execute-command ()
-  "执行 M-x；触屏无物理键盘，先主动唤出虚拟键盘。"
+  "打开触屏命令面板（含 M-x 入口，按需启动补全栈）。"
   (interactive)
-  (self/touch-show-keyboard)
-  (call-interactively #'execute-extended-command))
+  (self/mobile-command-palette))
 
 ;; ─── 右端按钮组：数据表驱动 ────────────────────────────────────────
 ;; 不用官方 `mode-line-format-right-align'：它以 right-fringe 为参照，
@@ -107,7 +104,7 @@
 ;; （GUI 的 NF 字形 advance 恰 1 列，仅 NF tty 校验模式置 2）。
 
 (defconst self/mode-line--right-buttons
-  '(("\uF120" "命" "执行所有命令 (M-x)" self/mode-line-execute-command)
+  '(("\uF120" "命" "触屏命令面板（含 M-x）" self/mode-line-execute-command)
     ("\uF002" "寻" "文档内导航（org 大纲 / epub 章节 / 本页搜索）"
      self/mode-line-navigate)
     ("\uF0A9" "»" "which-key 下一页" self/which-key-next-page)
@@ -283,39 +280,6 @@ mode-line 渲染串宽(列): %S"
     (interactive)
     (save-buffer)
     (self/recentf-save)))
-
-;; ─── 会话持久化（从移动端配置的 misc 段并入本模块） ─────────────────
-;; 与上面的失焦保存同属一条链：状态文件统一落 `self:var-directory'
-;; （XDG state 语义，由 core 定义）。Android 后台被杀时 kill-emacs-hook
-;; 不执行，故 recentf 除显式保存点外再叠加内置自动保存定时器兜底，
-;; saveplace 同用定时器。
-;; 桌面档的历史持久化归 self-session（底座层），本档由本模块承担，
-;; 两档不共载，无重复设点。
-
-(use-package recentf
-  :config
-  ;; 默认值 mode 会在 recentf-mode 开启时立即对全表逐条 file-readable-p；
-  ;; 最近文件多在 FUSE 共享存储，启动期百次级系统调用阻塞首屏，改为空闲时清理
-  (setq recentf-auto-cleanup 'never)
-  (recentf-mode)
-  (run-with-idle-timer 5 nil #'recentf-cleanup)
-  :custom
-  (recentf-save-file (expand-file-name "recentf" self:var-directory))
-  (recentf-max-saved-items 100)
-  (recentf-autosave-interval 300))
-
-(use-package savehist
-  :init
-  (savehist-mode)
-  :custom
-  (savehist-file (expand-file-name "history" self:var-directory)))
-
-(use-package saveplace
-  :init
-  (save-place-mode)
-  :custom
-  (save-place-file (expand-file-name "places" self:var-directory))
-  (save-place-autosave-interval 300))
 
 (provide 'self-ui-touch)
 ;;; self-ui-touch.el ends here

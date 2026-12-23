@@ -236,11 +236,14 @@ outline 模式切换子节点。"
 ;; ─── modifier-bar 开关 / 打开配置（tool-bar 首尾按钮的命令） ────────
 
 (defun self/touch-toggle-modifier-bar ()
-  "显示/隐藏官方修饰键栏。"
+  "显示/隐藏官方修饰键栏；开启时按主题图标重建徽章。"
   (interactive)
-  (if (fboundp 'modifier-bar-mode)
-      (modifier-bar-mode 'toggle)
-    (message "本 Emacs 无 modifier-bar（需 Android 官方构建）")))
+  (if (not (fboundp 'modifier-bar-mode))
+      (message "本 Emacs 无 modifier-bar（需 Android 官方构建）")
+    (if (bound-and-true-p modifier-bar-mode)
+        (modifier-bar-mode -1)
+      (modifier-bar-mode 1)
+      (self/modbar--setup))))
 
 ;; ─── modifier-bar 追加 Tab/ESC 按钮 ────────────────────────────────
 ;; 按钮集合即 secondary-tool-bar-map（Emacs 30 通用机制，可整体重建）；
@@ -409,8 +412,8 @@ outline 模式切换子节点。"
 
 (add-hook 'dired-mode-hook #'self/dired-setup-mode-line)
 
-;; agenda 条目 tap（mouse-2）= 定位行 + 跳转源条目（编辑管理在 Orgzly，
-;; Emacs 侧只读查看）
+;; agenda 条目 tap（mouse-2）= 定位行 + 跳转源条目（编辑管理由 org
+;; 操作面板与 org 命令承担）
 (defvar org-agenda-mode-map)  ; org-agenda.el
 (declare-function org-agenda-switch-to "org-agenda")
 (with-eval-after-load 'org-agenda
@@ -460,24 +463,10 @@ outline 模式切换子节点。"
   (when (boundp 'android-keyboard-bell-duration)
     (setq android-keyboard-bell-duration 30))
 
-  ;; 触屏无菜单交互，关闭菜单栏（命令走 tool-bar / M-x）
-  (menu-bar-mode -1)
-
-  ;; 修饰键交官方 modifier-bar，默认开（tool-bar 首位按钮可开关）。
-  ;; 本模块先于 self-bar 加载，image-load-path 未就位，setup 须延迟到
-  ;; self-bar 之后执行
-  (when (fboundp 'modifier-bar-mode)
-    (modifier-bar-mode 1)
-    ;; 为什么 advice 而不是 setup 完就拉倒：modifier-bar-mode 是个可反复
-    ;; 开关的 minor-mode，用户从 tool-bar 首位按钮关掉再打开、或后续包
-    ;; 调它重建 tool-bar 时，修饰键按钮都要重新对齐（图标来自 self-bar 的
-    ;; 安装结果）。挂 `:after' 才不漏这些重入。
-    ;; 下方 with-eval-after-load 是首次兜底：advice 只对之后的调用生效，
-    ;; 上面那行 `(modifier-bar-mode 1)' 发生在 self-bar 加载之前。
-    (advice-add 'modifier-bar-mode :after
-                (lambda (&rest _) (self/modbar--setup)))
-    (with-eval-after-load 'self-bar
-      (self/modbar--setup))))
+  ;; 触屏无菜单交互，关闭菜单栏（命令走 tool-bar / M-x）；修饰键交官方
+  ;; modifier-bar，默认关闭以省冷启动徽章解码，首次点 tool-bar「修」钮
+  ;;（`self/touch-toggle-modifier-bar'）时才按需启用并重建。
+  (menu-bar-mode -1))
 
 (provide 'self-touch)
 ;;; self-touch.el ends here

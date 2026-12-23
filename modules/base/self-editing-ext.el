@@ -4,7 +4,7 @@
 ;; SPDX-License-Identifier: MIT
 
 ;;; Commentary:
-;; Profiles: portable, standard, ide
+;; Profiles: standard, ide
 ;; Requires: self-lib self-keys self-editing
 ;; Packages: editorconfig, indent-bars, goto-chg, multiple-cursors,
 ;;           expand-region, vundo, idle-highlight-mode, tempel

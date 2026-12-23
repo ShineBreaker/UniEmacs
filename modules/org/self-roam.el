@@ -4,7 +4,7 @@
 ;; SPDX-License-Identifier: MIT
 
 ;;; Commentary:
-;; Profiles: portable, standard, ide
+;; Profiles: portable, standard
 ;; Requires: self-lib（路径常量）、self-keys（self/bind、self/declare-binding-group）
 ;; Packages: org-roam, emacsql
 ;;
@@ -66,6 +66,9 @@
 (declare-function org-roam-db-update-file "org-roam")
 (defvar org-roam-database-connector) ; org-roam 2.2.x 的 connector 变量
 (defvar org-roam-directory)         ; 重定位后由下面的 sync 函数重设
+(defvar org-roam-db-location)         ; org-roam 的数据库路径变量
+(declare-function org-roam-node-find "org-roam")
+(declare-function self/touch-show-keyboard "self-touch")
 
 ;; ─── 保存后增量索引 ────────────────────────────────────────────────
 ;;
@@ -149,12 +152,7 @@
   (when self:android-p
     ;; org-roam 2.2.x：显式用 `sqlite'（emacsql-sqlite，CLI 连接器）；
     ;; 2.3+ 已移除该变量，改由 emacsql-sqlite-open 自动选内置后端。
-    (setq org-roam-database-connector 'sqlite)
-    ;; 清残留 sqlite3 子进程：Emacs 被系统杀掉时子进程成孤儿，独占
-    ;; org-roam.db 文件锁，新连接打开同一 db 时阻塞直至 emacsql-wait
-    ;; 超时（30s）。pkill -f 按 db 完整路径匹配，不影响其它 sqlite3。
-    (when (executable-find "pkill")
-      (call-process "pkill" nil nil nil "-f" self:org-roam-db-file)))
+    (setq org-roam-database-connector 'sqlite))
   :custom
   (org-roam-directory self:org-roam-directory)
   (org-roam-db-location self:org-roam-db-file)
@@ -164,6 +162,59 @@
   (unless self:android-p
     (org-roam-db-autosync-mode 1))
   (add-hook 'after-save-hook #'self/org-roam-update-on-save))
+
+;; Platform: android
+(when self:android-p
+  ;; 清残留 sqlite3 子进程：Emacs 被系统杀掉时子进程成孤儿，独占
+  ;; org-roam.db 文件锁，新连接打开同一 db 时阻塞直至 emacsql-wait 超时。
+  ;; 推迟到 org-roam 加载后且库文件已存在时才执行，冷启动不做同步 pkill。
+  (with-eval-after-load 'org-roam
+    (let ((db (or (and (boundp 'org-roam-db-location)
+                       org-roam-db-location)
+                     self:org-roam-db-file)))
+      (when (and (executable-find "pkill")
+                 (file-exists-p db))
+        (call-process "pkill" nil nil nil "-f" db)))))
+
+;; ─── 无数据库时的优雅降级 ──────────────────────────────────────────
+
+(defun self/roam--file-title (file)
+  "Roam 笔记 FILE 的显示标题：优先 #+title:，否则取文件名。只读前 4KB。"
+  (or (ignore-errors
+        (with-temp-buffer
+          (insert-file-contents file nil 0 4096)
+          (goto-char (point-min))
+          (when (re-search-forward "^#\\+title:[ \t]*\\(.*\\)" nil t)
+            (let ((title (string-trim (match-string 1))))
+              (unless (string-empty-p title) title)))))
+      (file-name-base file)))
+
+(defun self/roam--directory-entries ()
+  "Roam 目录下 .org 笔记的 (显示标题 . 文件) 表，按文件名排序。"
+  (when (file-directory-p self:org-roam-directory)
+    (let (entries)
+      (dolist (file (directory-files self:org-roam-directory t "\\.org\\'"))
+        (push (cons (format "%s [%s]" (self/roam--file-title file)
+                            (file-name-nondirectory file))
+                    file)
+              entries))
+      (nreverse entries))))
+
+(defun self/roam-find-or-browse ()
+  "打开双链查找；org-roam 数据库尚未建立时降级为目录标题快搜。
+交互命令：M-x self/roam-find-or-browse，Flomo 首屏「双链」与 org
+操作面板「查双链」调用。零 DB 路径不触发全量索引，避免手机卡顿。"
+  (interactive)
+  (when (and self:android-p (fboundp 'self/touch-show-keyboard))
+    (self/touch-show-keyboard))
+  (if (file-exists-p self:org-roam-db-file)
+      (call-interactively #'org-roam-node-find)
+    (let ((entries (self/roam--directory-entries)))
+      (if (null entries)
+          (message "roam 目录暂无笔记（%s）" self:org-roam-directory)
+        (message "org-roam 数据库未建立，改用目录标题快搜（M-x org-roam-db-sync 可建库）")
+        (let ((choice (completing-read "双链（目录快搜）: " entries nil t)))
+          (when choice (find-file (cdr (assoc choice entries)))))))))
 
 ;; ─── 目录重定位后的跟随 ──────────────────────────────────────────
 ;;

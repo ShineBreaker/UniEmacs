@@ -105,6 +105,10 @@
 (declare-function self/touch-show-keyboard "self-touch"
                   "触屏上拉起系统软键盘。")
 (declare-function org-src-for-each-block "org-src" (function &optional lang))
+(declare-function org-agenda-list "org-agenda")
+(declare-function self/roam-find-or-browse "self-roam")
+(declare-function org-roam-node-insert "org-roam")
+(declare-function org-roam-buffer-toggle "org-roam")
 
 ;; Android 分支（org 操作面板 + appt 提醒）的定义整段包在
 ;; `(when self:android-p …)' 里：面板的父模式 self/touch-confirm-mode 与
@@ -454,10 +458,9 @@ org-capture 的模板选择菜单按此顺序显示；Android 档只保留无输
         (message "已速存：%s" (self/org-capture--clip-heading))))))
 
 ;; ─── org-protocol：其他 App 分享入库（org-protocol://capture） ─────
-;; Android 端口把 emacsclient wrapper 注册为 org-protocol handler，
-;; 链接经 server-visit-files 转交 org-protocol-capture（server 见
-;; self-misc.el）。默认模板必须显式指定：nil 会让 org-capture 弹
-;; org-mks *Org Select* 键盘面板，触屏不可选（见 self-dashboard.el）。
+;; Android 端口把 emacsclient wrapper 注册为 org-protocol handler，经
+;; org-protocol-capture 处理（手机端不常驻 server）。默认模板必须显式
+;; 指定：nil 会让 org-capture 弹 org-mks *Org Select* 键盘面板，触屏不可选。
 
 (declare-function org-capture-get "org-capture")
 (defvar org-protocol-default-template-key)
@@ -476,7 +479,7 @@ org-capture 的模板选择菜单按此顺序显示；Android 档只保留无输
 
 ;; Platform: android
 (when self:android-p
-  ;; 空闲加载不占启动；server 侧 advice 在 require 后即刻生效
+  ;; 空闲加载不占启动；org-protocol 加载后默认模板键即刻生效
   (run-with-idle-timer
    5 nil (lambda ()
            (require 'org-protocol)
@@ -587,6 +590,13 @@ self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语
        (lambda (_lang start end)
          (indent-region start end))))))
 
+(defun self/org-open-agenda ()
+  "打开今日议程（按需加载 org-agenda）。"
+  (interactive)
+  (self/org--ensure-agenda-file)
+  (require 'org-agenda)
+  (org-agenda-list))
+
 (self/bind "C-c o a" #'org-agenda "议程视图" "Org 与知识库")
 (self/bind "C-c o d" #'self/org-relocate "重定位 Org 根目录" "Org 与知识库")
 (self/bind "C-c o f" #'self/format-org-src-blocks "格式化全部代码块" "Org 与知识库")
@@ -633,6 +643,10 @@ self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语
 
   (defconst self/org-actions--layout
     '((("新笔记" . self/new-note) ("收件箱" . self/inbox-open))
+      (("查双链" . self/roam-find-or-browse)
+       ("反向链接" . org-roam-buffer-toggle)
+       ("插双链" . org-roam-node-insert))
+      (("今日议程" . self/org-open-agenda))
       (("TODO 循环" . org-todo) ("排程" . org-schedule) ("截止" . org-deadline))
       (("开始计时" . org-clock-in) ("停止计时" . org-clock-out)
        ("跳到计时" . org-clock-goto))
