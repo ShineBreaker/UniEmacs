@@ -101,20 +101,62 @@ done < <(grep -n '(eq self:profile' modules/*/*.el 2>/dev/null || true)
 # ─── 规则 6.5：模块 Profiles 头与 profile require 清单双向一致 ──
 # 教训来源：standard.el 曾漏 require self-dashboard/self-glyph，daemon
 # 加载时才以 void-function 暴露；声明方与清单方必须互相咬合。
+# 匹配 `(require '$m)` 与 `(self/require-all ... '$m ...)` 两种形态，
+# 并忽略注释行（防止注释里的引号模块名误命中）。
+profile_requires() {
+  local m="$1" p="$2"
+  grep -v '^[[:space:]]*;;' "profiles/$p.el" \
+    | grep -qE "'$m([[:space:]]|\)|$)"
+}
 for f in modules/*/self-*.el; do
   [ -f "$f" ] || continue
   m="$(basename "$f" .el)"
   declared="$(grep -m1 '^;; Profiles:' "$f" | sed 's/.*Profiles://;s/（.*//')"
-  for p in minimal portable standard; do
+  for p in minimal portable standard ide; do
     if echo "$declared" | grep -qw "$p"; then
-      grep -q "(require '$m)" "profiles/$p.el" \
+      profile_requires "$m" "$p" \
         || viol "$f" 1 "declares-profile-$p-but-not-required"
     else
-      grep -q "(require '$m)" "profiles/$p.el" \
+      profile_requires "$m" "$p" \
         && viol "$f" 1 "required-by-$p-but-not-declared"
     fi
   done
 done
+
+# ─── 规则 7：minimal 纯净度机器门禁 ──────────────────────────────
+# profiles/minimal.el 加载链上的模块不得声明第三方包（头部 Packages
+# 只能是「无」），也不得出现白名单（Emacs 内建库）之外的 use-package。
+if [ -f profiles/minimal.el ]; then
+  minimal_modules="$(grep -v '^[[:space:]]*;;' profiles/minimal.el \
+    | grep -oE "'self-[a-z0-9-]+" | sed "s/^'//" | sort -u)"
+  for m in $minimal_modules; do
+    case "$m" in
+      self-profile-*) continue ;;
+    esac
+    f="$(find modules -name "$m.el" -print -quit)"
+    if [ -z "$f" ]; then
+      viol profiles/minimal.el 1 "minimal-module-not-found:$m"
+      continue
+    fi
+    pkg_line="$(grep -m1 '^;; Packages:' "$f" || true)"
+    if [ -n "$pkg_line" ]; then
+      pkg_rules="$(echo "$pkg_line" | sed 's/^;; Packages:[[:space:]]*//')"
+      case "$pkg_rules" in
+        无*) ;;
+        *) viol "$f" 1 "minimal-third-party-package-declared" ;;
+      esac
+    fi
+    while IFS= read -r hit; do
+      [ -n "$hit" ] || continue
+      line="${hit%%:*}"; rest="${hit#*:}"
+      name="$(echo "$rest" | sed -E 's/^.*\(use-package[[:space:]]+//')"
+      case "$name" in
+        which-key|winner|completion-preview|savehist|recentf|saveplace) ;;
+        *) viol "$f" "$line" "minimal-third-party-use-package:$name" ;;
+      esac
+    done < <(grep -noE '\(use-package[[:space:]]+[a-zA-Z0-9_-]+' "$f" || true)
+  done
+fi
 
 # ─── 规则 6：git 跟踪文件不得引用本地参考资料夹 ─────────────────
 # 禁令本身要有两处合法自指：AGENTS.md 是规则的声明处，.gitignore 是

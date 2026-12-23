@@ -79,9 +79,9 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | 文件 | 符号 | 平台 | 分支内容 |
 |------|------|------|----------|
 | self-editing.el | 物理折行 `if` | android | 触屏任何 buffer 都 `visual-line`，桌面按模式 |
-| self-editing.el | `self--maybe-enable-indent-bars` | gui | 仅图形帧开 `indent-bars` |
-| self-completion.el | `completion-styles` `setq` | android | 触屏 orderless，桌面 flex |
-| self-completion.el | vertico 栈 `when` | android | 触屏 vertico 平铺，桌面默认 |
+| self-editing-ext.el | `self--maybe-enable-indent-bars` | gui | 仅图形帧开 `indent-bars` |
+| self-touch-completion.el | `completion-styles` `setq` | android | 触屏 orderless，桌面 flex |
+| self-touch-completion.el | vertico 栈 `when` | android | 触屏 vertico 平铺，桌面默认 |
 | self-bootstrap.el | `self:bootstrap-font-directory` | android, windows, linux | 字体落点三平台各异（Android 应用 fonts/、Windows per-user 目录、Linux fontconfig 用户目录） |
 | self-bootstrap.el | `self:bootstrap-tar-program` | windows | 钉死 System32 bsdtar，避开 Git Bash GNU tar 的 colon 陷阱与 zip 不支持 |
 | self-bootstrap.el | `self/bootstrap--font-needed-p` | guix | 归 Guix 声明管理的字体跳过下载（`UNI_EMACS_FONT_DOWNLOAD=1` 可强制） |

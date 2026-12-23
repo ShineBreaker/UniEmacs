@@ -40,9 +40,9 @@ UniEmacs/
 │   ├── self-lib.el       #   平台谓词、路径常量、profile 解析结果、加载辅助
 │   └── self-package.el   #   包后端抽象（guix 校验 / elpaca 安装）
 ├── modules/              # 功能模块按域归档（require 语义与目录无关）
-│   ├── base/             #   共用底座：session / keys / editing / completion / bootstrap
+│   ├── base/             #   共用底座：session / keys / debug / editing / editing-ext / completion / bootstrap
 │   ├── ui/               #   视觉层：theme / modeline / tabline / windowing / dashboard / help-zh
-│   ├── touch/            #   触屏层：glyph / ui-touch / touch / bar / markdown / reading / misc
+│   ├── touch/            #   触屏层：glyph / ui-touch / touch / touch-completion / bar / markdown / reading / misc
 │   ├── org/              #   Org 知识栈：org / roam / agenote
 │   ├── prog/             #   编程栈：prog / langs / jupyter / project / vcs / terminal
 │   ├── desktop/          #   桌面运行环境：daemon / apps / superchat / discover / keys-desktop
@@ -105,15 +105,17 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 
 移植原则是**功能内聚**：一份配置中的同一功能域尽量进同一个模块，平台差异在模块内用谓词守卫（全量分支矩阵与 `;; Platform:` 标记公约见 [platform-matrix.md](platform-matrix.md)）。`modules/` 按域分七个子目录归档——目录只是分类归属，`require 'self-<名>` 的语义与目录无关；**共享度优先**：同一概念只允许一处定义（变量真相源归 `core/self-lib.el` 或首个消费模块，其余文件一律不带值 `defvar` / `declare-function`），重复实现一经发现立即收敛。
 
-### 5.1 `modules/base/` —— 共用底座（minimal 加载除 self-bootstrap 外的全部）
+### 5.1 `modules/base/` —— 共用底座（minimal 只加载 session/keys/debug/editing/completion 五个纯内建模块）
 
 | 模块             | 内容                                             | 来源域              |
 | ---------------- | ------------------------------------------------ | ------------------- |
 | `self-session`   | 持久化（recentf/savehist/saveplace）、失焦自动保存、auto-revert、备份策略 | startup/core-behavior |
 | `self-bootstrap` | 首次启动后台补全字体/语法库（minimal 刻意不含外部命令，不加载）；just font/grammars 的单一真相源 | justfile 配置依赖组 |
-| `self-editing`   | 基础编辑增强：缩进、DWIM、pair、内置补全默认值     | editing（基础子集） |
+| `self-editing`   | 纯内建编辑底座：缩进、软换行、DWIM、快速插入、关闭文件重开、内建文本变换 | editing（基础子集） |
+| `self-editing-ext` | 第三方编辑增强与键位（editorconfig、indent-bars、multiple-cursors、tempel 等）及 Eglot 重命名接入；minimal 不加载 | editing（第三方增强） |
+| `self-debug`     | 纯内建调试工具箱（C-c D）：断点、单步、profiler、模块诊断与二分排障 | 调试与可观测性 |
 | `self-keys`      | `self/bind` 键位声明机制 + 顶层前缀声明          | keys-completion（机制层） |
-| `self-completion`| 内置补全栈（桌面端全内建，vertico 栈在 Android 分支）| completion（两端合并）|
+| `self-completion`| 纯内建补全基座：flex 匹配、行内幽灵文本、isearch IDE 化、回显降噪 | completion（内建基座）|
 
 ### 5.2 `modules/ui/` —— 视觉层
 
@@ -132,6 +134,7 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | --------------- | ------------------ | ------------------------------------------------------- |
 | `self-glyph`    | portable, standard, ide | 图标资产加载、NF 字形降级唯一入口                       |
 | `self-ui-touch` | portable           | 移动端 UI（mode-line 按钮、配色状态、Android 落盘兜底） |
+| `self-touch-completion` | portable | Android 第三方补全栈（vertico/orderless/marginalia/consult/embark/corfu/cape） |
 | `self-touch`    | portable           | 触屏交互（tap/选择/键盘联动、标题双击折叠、存储权限）   |
 | `self-bar`      | portable           | tool-bar 基础/org 笔记上下文按钮、modifier-bar 按钮管线 |
 | `self-markdown` | portable           | 触屏 markdown UX（桌面由 self-langs 管 markdown-mode）  |
