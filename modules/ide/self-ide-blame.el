@@ -5,7 +5,7 @@
 
 ;;; Commentary:
 ;; Profiles: ide
-;; Requires: self-vcs（仓库定位语义同源）
+;; Requires: self-lib
 ;; Packages: 无（vc 判定 + 异步 git blame CLI）
 ;;
 ;; 当前行的行内 annotate：光标停稳后，行尾浮现
@@ -30,6 +30,10 @@
 ;;; Code:
 
 (require 'self-lib)
+
+(require 'subr-x)
+
+(declare-function flymake-diagnostics "flymake" (&optional beg end))
 
 ;; ─── 状态 ──────────────────────────────────────────────────────────
 
@@ -77,19 +81,30 @@
     (delete-overlay self--ide-blame-overlay)
     (setq self--ide-blame-overlay nil)))
 
+(defun self/ide-blame--line-has-diagnostic-p (line)
+  "第 LINE 行是否存在 Flymake 诊断。诊断优先于 blame，避免行尾重叠。"
+  (when (fboundp 'flymake-diagnostics)
+    (save-excursion
+      (goto-char (point-min))
+      (forward-line (1- line))
+      (and (flymake-diagnostics (line-beginning-position)
+                                (line-end-position))
+           t))))
+
 (defun self/ide-blame--show (line text)
-  "在第 LINE 行行尾渲染 TEXT（截断与 face 在这里统一处理）。"
+  "在第 LINE 行行尾渲染 TEXT；该行有 Flymake 诊断时让位不渲染。"
   (self/ide-blame--clear)
-  (save-excursion
-    (goto-char (point-min))
-    (forward-line (1- line))
-    (let ((ov (make-overlay (line-end-position) (line-end-position)))
-          (rendered (truncate-string-to-width text 72 nil nil "…")))
-      (overlay-put
-       ov 'after-string
-       (propertize (concat "  " rendered)
-                   'face '(:inherit shadow :slant italic :height 0.9)))
-      (setq self--ide-blame-overlay ov))))
+  (unless (self/ide-blame--line-has-diagnostic-p line)
+    (save-excursion
+      (goto-char (point-min))
+      (forward-line (1- line))
+      (let ((ov (make-overlay (line-end-position) (line-end-position)))
+            (rendered (truncate-string-to-width text 72 nil nil "…")))
+        (overlay-put
+         ov 'after-string
+         (propertize (concat "  " rendered)
+                     'face '(:inherit shadow :slant italic :height 0.9)))
+        (setq self--ide-blame-overlay ov)))))
 
 ;; ─── porcelain 解析 ────────────────────────────────────────────────
 

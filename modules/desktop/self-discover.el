@@ -4,7 +4,7 @@
 ;; SPDX-License-Identifier: MIT
 
 ;;; Commentary:
-;; Profiles: standard, ide
+;; Profiles: standard
 ;; Requires: self-keys（`self/bind'、`self/declare-binding-group'）
 ;; Packages: 无（本模块只做内建机制的显式化，零第三方依赖）
 ;;

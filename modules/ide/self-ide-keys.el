@@ -5,16 +5,17 @@
 
 ;;; Commentary:
 ;; Profiles: ide
-;; Requires: self-keys、self-keys-desktop、self-ide-panel（`self/ide--rebind'）、
-;;           self-editing、self-prog、self-terminal、self-ide-completion
+;; Requires: self-keys、self-ide-panel（`self/ide--rebind'）、self-editing、
+;;           self-prog、self-terminal、self-ide-completion、self-help-zh
 ;; Packages: consult, magit, eglot, dape, apheleia, multiple-cursors,
 ;;           expand-region, eldoc-box
 ;;
 ;; 键图选用 IntelliJ IDEA 的 Windows / Linux 默认键图（两套相同；macOS
 ;; 那套把 Ctrl 换成 Command，和本仓库桌面档的 Ctrl 习惯对不上）。
-;; 本文件必须在 self-keys-desktop、self-ide-panel、self-ide-completion
-;; 之后加载：那些文件先声明或改过一批键，这里再用 `self/ide--rebind'
-;; 收成 IDEA 的日常操作。standard 档不加载本文件。
+;; 本文件必须在 self-ide-panel、self-ide-completion 之后加载：那些文件
+;; 先声明或改过一批键，这里再用 `self/ide--rebind' 收成 IDEA 的日常操作。
+;; standard 档不加载本文件；本档不加载 self-keys-desktop，<f1> ? / <menu> /
+;; C-, 等帮助与设置入口在本文件统一登记。
 ;;
 ;; 做不到、因而没有装成同键的几件事：
 ;;
@@ -31,6 +32,8 @@
 ;;     跨语言类型层次命令。
 ;;   · 左侧竖排工具窗按钮。Emacs 没有这条窗口原语，按钮在顶栏，
 ;;     快捷键仍是 Alt+1 … Alt+9、Alt+0、Alt+F12。
+;;   · Alt+点击多光标。self-editing 已绑 M-<down-mouse-1>；此处另绑
+;;     M-S-<down-mouse-1> 到同一命令，仅作旧键位兼容保留，两者同义。
 ;;
 ;; 迷你缓冲里 C-a / C-e / C-f / C-n 等改回行编辑，避免在补全框里
 ;; 触发「跳转到类」。vertico / corfu 自己的 minor-mode 键优先于这里。
@@ -57,11 +60,16 @@
 (declare-function self/open-terminal "self-terminal" (&optional arg))
 (declare-function self--terminal-existing-buffer "self-terminal")
 (declare-function self/flymake-list-errors-dwim "self-prog")
+(declare-function self/show-help "self-help-zh")
+(declare-function self/open-config-source "self-help-zh")
+(declare-function context-menu-open "mouse")
 (declare-function self/isearch-forward-dwim "self-completion")
 (declare-function self/code-move-line-up "self-editing")
 (declare-function self/code-move-line-down "self-editing")
 (declare-function self/open-line-below "self-editing")
 (declare-function self/rename-dwim "self-editing")
+(declare-function self/copy-dwim "self-editing")
+(declare-function self/cut-dwim "self-editing")
 (declare-function self/mc-add-cursor-on-click "self-editing-ext" (event))
 (declare-function self/tabs-next "self-tabline")
 (declare-function self/tabs-previous "self-tabline")
@@ -594,8 +602,14 @@ Emacs 里这是补全弹出，不是常驻侧栏。Ctrl+F12 同一条命令。
     ("M-<down>" end-of-defun "下一个方法"))
   "覆盖已有声明的 IDEA 键。每条是 (键 命令 说明)。")
 
+;; M-S-<down-mouse-1> 与 self-editing 的 M-<down-mouse-1> 同命令（IDEA
+;; Windows 默认是 Alt+点击）；后者作兼容旧习惯保留。
 (defconst self:ide-keymap-binds
   '(("C-n" self/ide-goto-class "跳转到类")
+    ("C-a" mark-whole-buffer "全选")
+    ("C-h" backward-char "左移")
+    ("C-j" next-line "下移")
+    ("C-l" forward-char "右移")
     ("C-M-S-n" self/workspace-symbol "跳转到符号")
     ("C-e" consult-recent-file "最近文件")
     ("C-f" self/isearch-forward-dwim "在文件中查找")
@@ -604,6 +618,13 @@ Emacs 里这是补全弹出，不是常驻侧栏。Ctrl+F12 同一条命令。
     ("C-w" er/expand-region "扩展选区")
     ("C-q" self/ide-quick-documentation "快速文档")
     ("C-v" yank "粘贴")
+    ("C-z" undo "撤销")
+    ("C-S-z" undo-redo "重做")
+    ("C-S-c" self/copy-dwim "复制")
+    ("C-S-x" self/cut-dwim "剪切（行/选区）")
+    ("C-." eglot-code-actions "代码操作")
+    ("C-/" comment-line "注释")
+    ("C-_" comment-line "注释")
     ("C-M-l" self/ide-reformat "重新格式化")
     ("C-M-o" self/ide-optimize-imports "优化导入")
     ("C-M-s" self/ide-settings "设置")
@@ -637,7 +658,10 @@ Emacs 里这是补全弹出，不是常驻侧栏。Ctrl+F12 同一条命令。
     ("M-9" self/ide-tool-git "Git 工具窗")
     ("M-0" self/ide-tool-commit "提交工具窗")
     ("M-<f12>" self/ide-tool-terminal "终端")
-    ("M-<f1>" self/ide-select-in-project "在项目树中定位"))
+    ("M-<f1>" self/ide-select-in-project "在项目树中定位")
+    ("<f1> ?" self/show-help "快捷键帮助")
+    ("<menu>" context-menu-open "打开右键菜单")
+    ("C-," self/open-config-source "打开设置 (emacs.org)"))
   "IDEA 键图里原先没有声明过的键。每条是 (键 命令 说明)。")
 
 (defun self/ide--install-keymap ()

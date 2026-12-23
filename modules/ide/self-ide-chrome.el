@@ -21,8 +21,9 @@
 ;;   2. 配色：覆盖 Modus 的 face，取 IDEA Dark 的编辑区 #1E1F22、
 ;;      工具窗 #2B2D30、画布 #131314、强调色 #3574F0。主题再切换时
 ;;      由 `enable-theme-functions' 重新盖上去。
-;;   3. 绝对行号、面包屑、标签上的 Git/诊断色、frame 标题、colorful-mode
-;;      仍保留（行内诊断由 self-prog 的 flymake 行尾提示负责）。
+;;   3. 绝对行号、可点击面包屑、标签上的 Git/诊断色、frame 标题、
+;;      colorful-mode 仍保留（行内诊断由 self-prog 的 flymake 尾部提示负责，
+;;      鼠标悬停诊断的 tooltip 也按 New UI 配色）。
 ;;   4. 顶栏不是 Emacs 菜单栏：menu-bar 关掉，改用 tab-bar 画一条
 ;;      「菜单 / 项目 / 运行 / 调试 / 搜索 / 分支 / 设置」。左侧竖条工具窗
 ;;      按钮 Emacs 没有对应的窗口原语，同样收进这条顶栏，快捷键仍是 Alt+数字。
@@ -41,6 +42,9 @@
 (defvar which-func-unknown)
 (defvar self/modeline--vc-state-cache)
 (defvar self/modeline--flymake-counts)
+(declare-function consult-imenu "consult")
+(declare-function dired "dired" (&optional dirname switches))
+(declare-function dired-jump "dired" (&optional other-window file-name))
 
 ;; ─── 行号 / 帧标题 / 顶部 chrome / 子进程 EDITOR ────────────────────
 
@@ -93,10 +97,71 @@
 (which-function-mode 1)
 
 (defvar-local self/ide--breadcrumb-path nil
-  "面包屑路径段缓存：项目相对路径，非项目文件为文件名。
+  "面包屑路径段缓存：已带鼠标属性的项目相对路径字符串，非项目文件为文件名。
 在 `self/ide--breadcrumb-install' 里一次性算好，redisplay 零 I/O。")
 
 ;; 路径继承 header-line 的字体，函数名换 function-name 配色。
+(defun self/ide--breadcrumb-click (event)
+  "处理面包屑左键点击 EVENT：按段目标打开目录、切换文件或符号大纲。"
+  (interactive "e")
+  (let* ((posn (event-start event))
+         (string-pos (posn-string posn))
+         (target (and (consp string-pos)
+                      (stringp (car string-pos))
+                      (get-text-property (cdr string-pos)
+                                         'self/ide-breadcrumb-target
+                                         (car string-pos)))))
+    (cond
+     ((eq target 'imenu)
+      (if (require 'consult nil t)
+          (call-interactively #'consult-imenu)
+        (call-interactively #'imenu)))
+     ((and (consp target) (eq (car target) 'dir))
+      (dired (cdr target)))
+     ((and (consp target) (eq (car target) 'file))
+      (dired-jump nil (cdr target))))))
+
+(defvar self/ide--breadcrumb-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [down-mouse-1] #'ignore)
+    (define-key map [mouse-1] #'self/ide--breadcrumb-click)
+    map)
+  "面包屑 header-line 的鼠标键图。
+[down-mouse-1] 置 ignore 覆盖全局 mouse-drag-header-line；[mouse-1] 按段分发。")
+
+(defun self/ide--breadcrumb-segment (label target help)
+  "把面包屑段 LABEL 做成可点击文本；TARGET 为点击目标，HELP 为悬停提示。"
+  (propertize label
+              'mouse-face 'highlight
+              'help-echo help
+              'keymap self/ide--breadcrumb-map
+              'self/ide-breadcrumb-target target))
+
+(defun self/ide--breadcrumb-path-string (file project)
+  "预构造 FILE 的面包屑路径字符串（含可点击段文本属性）。
+PROJECT 非 nil 时用项目根切出相对路径的各段；否则只展示文件名。"
+  (if project
+      (let* ((root (project-root project))
+             (parts (split-string (file-relative-name file root) "/" t))
+             (dir root)
+             (index 0)
+             (total (length parts))
+             (pieces nil))
+        (dolist (part parts)
+          (setq dir (expand-file-name part dir)
+                index (1+ index))
+          (if (= index total)
+              (push (self/ide--breadcrumb-segment
+                     part (cons 'file dir) "在 Dired 中切换同目录文件")
+                    pieces)
+            (push (self/ide--breadcrumb-segment
+                   part (cons 'dir dir) (format "打开目录 %s" dir))
+                  pieces)))
+        (mapconcat #'identity (nreverse pieces) "/"))
+    (self/ide--breadcrumb-segment
+     (file-name-nondirectory file) (cons 'file file)
+     "在 Dired 中切换同目录文件")))
+
 (defun self/ide--breadcrumb ()
   "当前缓冲的面包屑字符串；无内容时返回空串。
 路径段在 find-file 时缓存进 `self/ide--breadcrumb-path'，渲染只读变量，
@@ -110,19 +175,20 @@
                    (not (equal func which-func-unknown))
                    (concat "  ›  "
                            (propertize func
-                                       'face 'font-lock-function-name-face)))))))
+                                       'face 'font-lock-function-name-face
+                                       'mouse-face 'highlight
+                                       'help-echo "打开符号大纲"
+                                       'keymap self/ide--breadcrumb-map
+                                       'self/ide-breadcrumb-target 'imenu)))))))
 
 (defun self/ide--breadcrumb-install ()
-  "给文件缓冲区安装面包屑 header-line。
-在 `find-file-hook' 上跑，此时 `buffer-file-name' 已定；项目识别只做
-这一次并缓存结果，之后 redisplay 不碰项目扫描。"
+  "给文件缓冲区安装可点击面包屑 header-line。
+在 `find-file-hook' 上跑，此时 `buffer-file-name' 已定；项目识别与路径
+段属性构造只做这一次并缓存结果，之后 redisplay 不碰项目扫描。"
   (when buffer-file-name
     (let ((project (project-current nil)))
       (setq-local self/ide--breadcrumb-path
-                  (if project
-                      (file-relative-name buffer-file-name
-                                          (project-root project))
-                    (file-name-nondirectory buffer-file-name)))
+                  (self/ide--breadcrumb-path-string buffer-file-name project))
       (setq-local header-line-format
                   '((:eval (self/ide--breadcrumb)))))))
 
@@ -239,6 +305,7 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
     (minibuffer-line :background chrome :foreground fg :box nil)
     (mode-line :background chrome :foreground fg :box nil)
     (mode-line-inactive :background canvas :foreground fg-dim :box nil)
+    (tooltip :background chrome :foreground fg)
     (minibuffer-prompt :foreground accent)
     (show-paren-match :background hover :foreground fg-strong)
     (font-lock-keyword-face :foreground keyword)
@@ -337,16 +404,21 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
 
 ;; Platform: gui
 (defun self/ide--apply-island-geometry (&optional frame)
-  "图形帧上加一圈内边距，窗口之间留出 Islands 式暗缝。
-`window-divider-mode' 是全局的：ide 守护进程若再连一个 TTY client，
-终端帧也会看到这条缝。宽度只在图形帧上写，避免把 TTY 的边框清掉。"
-  (when (display-graphic-p (or frame (selected-frame)))
-    (with-selected-frame (or frame (selected-frame))
-      (set-frame-parameter nil 'internal-border-width 10))
-    (setq window-divider-default-places t
-          window-divider-default-bottom-width 8
-          window-divider-default-right-width 8)
-    (window-divider-mode 1)))
+  "在图庣帧加内边距并设全局窗口分隔缝，让 daemon 新帧同样继承 Islands 外观。
+`internal-border-width' 同步写进 `default-frame-alist' 并挂
+`after-make-frame-functions'；TTY 帧忽略内边距，window-divider-mode 只
+在图形帧上显示缝隙。"
+  (let ((target (or frame (selected-frame))))
+    (when (display-graphic-p target)
+      (set-frame-parameter target 'internal-border-width 10)))
+  (setq default-frame-alist
+        (cons (cons 'internal-border-width 10)
+              (assq-delete-all 'internal-border-width default-frame-alist)))
+  (setq window-divider-default-places t
+        window-divider-default-bottom-width 8
+        window-divider-default-right-width 8)
+  (window-divider-mode 1)
+  (add-hook 'after-make-frame-functions #'self/ide--apply-island-geometry))
 
 (defun self/ide--apply-newui (&rest _)
   "套用 New UI 配色和岛屿缝。字体留给 self-theme 的全局 Maple 设置。
@@ -369,14 +441,29 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
 (defvar self/ide--project-label "无项目"
   "顶栏上的项目名缓存。只在换缓冲时重算，redisplay 不扫项目。")
 
+(defvar self/ide--branch-label nil
+  "最近一次文件缓冲的分支名缓存；切到非文件缓冲时顶栏不闪没。")
+
+(defun self/ide--branch-from-vc-mode ()
+  "从 `vc-mode' 取出分支名。这个字符串是状态行已经算好的，不再查 git。
+顶栏在 redisplay 里求值，`string-match' 必须包在 `save-match-data' 里，
+否则会冲掉正在执行的搜索。"
+  (save-match-data
+    (and (stringp vc-mode)
+         (string-match "\\(?:Git\\|Hg\\|SVN\\)[-:]\\(.+\\)" vc-mode)
+         (string-trim (match-string 1 vc-mode)))))
+
 (defun self/ide--refresh-project-label ()
-  "把顶栏项目名缓存更新成当前项目的目录名。"
-  (let ((project (project-current nil)))
+  "把顶栏项目名与分支缓存更新成当前缓冲的项目名与分支名。"
+  (let ((project (project-current nil))
+        (branch (self/ide--branch-from-vc-mode)))
     (setq self/ide--project-label
           (if project
               (file-name-nondirectory
                (directory-file-name (project-root project)))
-            "无项目"))))
+            "无项目"))
+    (when branch
+      (setq self/ide--branch-label branch))))
 
 (defun self/ide--on-window-buffer-change (frame)
   "换缓冲时刷新顶栏项目名。FRAME 必须仍活着（异步回调才做存活检查）。"
@@ -386,13 +473,8 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
         (self/ide--refresh-project-label)))))
 
 (defun self/ide--toolbar-branch-name ()
-  "从 `vc-mode' 取出分支名。这个字符串是状态行已经算好的，不再查 git。
-顶栏在 redisplay 里求值，`string-match' 必须包在 `save-match-data' 里，
-否则会冲掉正在执行的搜索。"
-  (save-match-data
-    (and (stringp vc-mode)
-         (string-match "\\(?:Git\\|Hg\\|SVN\\)[-:]\\(.+\\)" vc-mode)
-         (string-trim (match-string 1 vc-mode)))))
+  "取顶栏分支名：优先当前缓冲 `vc-mode'，非文件缓冲回退最近分支缓存。"
+  (or (self/ide--branch-from-vc-mode) self/ide--branch-label))
 
 (defun self/ide--toolbar-buttons (specs)
   "把 SPECS 收成 tab-bar 菜单项列表。

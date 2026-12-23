@@ -5,7 +5,7 @@
 
 ;;; Commentary:
 ;; Profiles: ide
-;; Requires: self-completion（被本档接管 completion-preview）、self-keys
+;; Requires: self-completion（被本档接管 completion-preview）、self-keys、self-daemon
 ;; Packages: vertico, orderless, marginalia, consult, embark, embark-consult,
 ;;           corfu, cape, kind-icon, eldoc-box
 ;;
@@ -33,6 +33,7 @@
 ;;; Code:
 
 (require 'self-lib)
+(defvar self:daemon-warmup-features)
 
 (declare-function global-completion-preview-mode "completion-preview")
 (declare-function vertico-mode "vertico")
@@ -42,7 +43,7 @@
 (declare-function consult-imenu "consult")
 (declare-function consult-ripgrep "consult")
 (declare-function self/ide--rebind "self-ide-panel"
-                  (key command description))
+                  (key command description &optional group))
 (declare-function global-corfu-mode "corfu")
 (declare-function corfu-popupinfo-mode "corfu-popupinfo")
 (declare-function kind-icon-margin-formatter "kind-icon")
@@ -77,14 +78,14 @@
   (xref-show-definitions-function #'consult-xref))
 
 ;; 键位接管：符号大纲与项目搜索换 consult 预览式等价物。
-;; self-keys-desktop 已绑 C-S-o→imenu、M-s p→project-find-regexp；本档
-;; 换成与 vertico 栈同一套 UI 的 consult 命令。consult-imenu 是文件结构
-;; 弹出（IDEA Ctrl+F12 的同类），consult-ripgrep 无参默认在项目根下搜
-;; （目录解析链：project.el → default-directory）。IDEA 的 Ctrl+Shift+F
+;; 本档不加载 self-keys-desktop：C-S-o / M-s p 经 self/ide--rebind 在
+;; binding-spec 无条目时新建记录，有既有声明时改写。consult-imenu 是
+;; 文件结构弹出（IDEA Ctrl+F12 的同类），consult-ripgrep 无参默认在项目根下
+;; 搜（目录解析链：project.el → default-directory）。IDEA 的 Ctrl+Shift+F
 ;; 由 self-ide-keys 再绑到 consult-ripgrep；这里保留 M-s p 这条入口。
 ;; 覆写只能走 `self/ide--rebind'：self/bind 对重复声明报错。
-(self/ide--rebind "C-S-o" #'consult-imenu "符号大纲（预览式）")
-(self/ide--rebind "M-s p" #'consult-ripgrep "项目搜索（ripgrep）")
+(self/ide--rebind "C-S-o" #'consult-imenu "符号大纲（预览式）" "代码")
+(self/ide--rebind "M-s p" #'consult-ripgrep "项目搜索（ripgrep）" "搜索")
 
 ;; embark：候选上的「右键菜单」——对文件条目做 copy/rename/delete 等动作。
 (use-package embark
@@ -135,6 +136,10 @@
 (use-package eldoc-box
   :defer t
   :hook ((prog-mode . eldoc-box-hover-at-point-mode)))
+
+;; IDE 的 daemon 预热追加：补全栈与项目树随首个 client 连接一起就绪。
+(dolist (feature '(vertico consult corfu treemacs))
+  (add-to-list 'self:daemon-warmup-features feature t))
 
 (provide 'self-ide-completion)
 ;;; self-ide-completion.el ends here

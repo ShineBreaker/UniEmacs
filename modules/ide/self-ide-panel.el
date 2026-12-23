@@ -5,8 +5,8 @@
 
 ;;; Commentary:
 ;; Profiles: ide
-;; Requires: self-keys（`self:binding-spec'、`self/binding--register-which-key'）、
-;;           self-terminal、self-keys-desktop（覆写其键位）
+;; Requires: self-keys（`self:binding-spec'、`self/binding--record'、
+;;           `self/binding--register-which-key'）、self-terminal
 ;; Packages: treemacs, treemacs-nerd-icons
 ;;
 ;; 左侧项目工具窗（IDEA Alt+1）：一棵带文件图标和 Git 状态色的项目树。
@@ -22,11 +22,11 @@
 ;;   · treemacs-tag-follow-mode：树内展开当前文件的 imenu 符号。
 ;;     结构工具窗本身仍是 consult-imenu 弹出（Alt+7），不是常驻大纲。
 ;;
-;; 键位接管：self-keys-desktop 已为 standard 档绑好 C-b / C-S-e / C-c w f/d/T
-;; 指向 Dired 面板；本模块用 `self/ide--rebind' 把它们改绑到 Treemacs 等价物，
-;; 并同步改写 `self:binding-spec' 与 Which-key 描述，让帮助页与提示不漂移。
-;; `self/bind' 对重复声明直接报错，档内覆写只能绕过它——这是刻意的档私有
-;; 覆写手段，仅限本模块使用。
+;; 键位接管：C-b / C-S-e / C-c w f/d/T 经 `self/ide--rebind' 改绑到
+;; Treemacs 等价物；`self:binding-spec' 尚无该键条目时新建记录（带分组），
+;; 已有条目则就地改写命令与说明，让帮助页与 Which-key 提示不漂移。
+;; `self/bind' 对重复声明直接报错，档内覆写只能绕过它——这是刻意的档
+;; 私有覆写手段，仅限本模块使用。
 ;;
 ;; Treemacs 自身的打开行为：RET/TAB 打开文件到「最近使用的非树窗口」，
 ;; side-window 身份使文件自然落进主编辑区，无需额外窗口路由。
@@ -35,6 +35,7 @@
 
 (require 'self-lib)
 
+(declare-function self/binding--record "self-keys" (entry))
 (declare-function self/open-terminal "self-terminal")
 (declare-function self--terminal-existing-buffer "self-terminal")
 (declare-function project-current "project" (&optional maybe-prompt directory))
@@ -43,6 +44,7 @@
 (declare-function treemacs-get-local-window "treemacs")
 (declare-function treemacs-add-and-display-current-project "treemacs")
 (declare-function treemacs-load-theme "treemacs")
+(declare-function treemacs-refresh "treemacs" ())
 (declare-function treemacs-git-mode "treemacs-async" (&optional arg))
 (declare-function treemacs-single-click-expand-action "treemacs-mouse-interface" (event))
 
@@ -128,10 +130,12 @@ C-b 在本档是跳转到声明，由 self-ide-keys 覆写。"
   (treemacs))
 
 (defun self/ide-panel-open ()
-  "确保左侧项目树可见但不抢焦点。"
+  "确保左侧项目树可见且内容最新，不抢焦点。"
   (interactive)
   (unless (self/ide-panel-visible-p)
-    (treemacs)))
+    (treemacs))
+  (when (self/ide-panel-visible-p)
+    (treemacs-refresh)))
 
 (defun self/ide-panel-reveal ()
   "打开项目树并定位当前文件（IDEA Alt+F1）。
@@ -146,37 +150,48 @@ Alt+F1 的「在项目树中定位」调用本命令。C-S-e 在本档是最近�
 
 ;; ─── 双面板总开关（左 Treemacs / 底部槽）─────────────────────────────
 ;; 结构照搬 self-keys-desktop 的 self/panels-toggle：任一开着则全关、
-;; 全关则全开、焦点回主区。standard 档的「右 Agent」在 ide 档不是面板——
-;; self-ide-slots 的槽位契约把 agent-shell 声明为编辑区内容 tab，
-;; 底槽用 window-side=bottom 判定（槽内换过内容也算开着）。
+;; 全关则按 per-frame 快照恢复（默认全开）、焦点回主区。standard 档的
+;; 「右 Agent」在 ide 档不是面板——self-ide-slots 的槽位契约把
+;; agent-shell 声明为编辑区内容 tab，底槽用 window-side=bottom 判定。
 
 (defun self/ide-panels-toggle ()
   "一键开关双面板布局（左 Treemacs / 底部槽）。
-任一面板显示则全部隐藏（缓冲区保留，会话不中断）；全部隐藏则重新打开。
+任一面板显示则隐藏全部并把各自状态快照存到当前帧；再调用时按快照
+精确恢复（只开过左树就只恢复左树，只开过底槽就只恢复底槽；没有
+快照时默认全开）。缓冲区保留，会话不中断。
 交互命令：M-x self/ide-panels-toggle，也绑在 C-c w T。"
   (interactive)
-  (let* ((tree-win (self/ide-panel-visible-p))
+  (let* ((frame (selected-frame))
+         (tree-win (self/ide-panel-visible-p))
          (bottom-win (seq-find
                       (lambda (w)
                         (eq (window-parameter w 'window-side) 'bottom))
-                      (window-list (selected-frame))))
+                      (window-list frame)))
          (any-visible (or tree-win bottom-win)))
     (if any-visible
         (progn
+          (set-frame-parameter frame 'self:ide-panel-snapshot
+                               (cons (and tree-win t) (and bottom-win t)))
           (when tree-win (delete-window tree-win))
           (when bottom-win (delete-window bottom-win)))
-      (self/ide-panel-open)
-      (self/open-terminal)))
+      (let ((snapshot (frame-parameter frame 'self:ide-panel-snapshot)))
+        (if snapshot
+            (progn
+              (when (car snapshot) (self/ide-panel-open))
+              (when (cdr snapshot) (self/ide--show-bottom-terminal)))
+          (self/ide-panel-open)
+          (self/ide--show-bottom-terminal)))))
   (when-let* ((main (seq-find
                      (lambda (w) (not (window-parameter w 'window-side)))
                      (window-list (selected-frame)))))
     (select-window main)))
 
 ;; IDEA 双击编辑器标签最大化编辑区（收起全部工具窗），再双击恢复。
-;; tab-line 单击仍是切换标签，双击叠加本绑定不干扰单击;复用双面板
-;; 总开关的「任一开着则全关、全关则全开」语义，恰好对应最大化/恢复。
+;; tab-line 单击仍是切换标签，双击叠加本绑定不干扰单击；恢复使用
+;; `self/ide-panels-toggle' 的 per-frame 快照，精确还原隐藏前的面板组合。
 (defvar tab-line-tab-map)
 (with-eval-after-load 'tab-line
+  (define-key tab-line-tab-map [tab-line double-mouse-1] #'self/ide-panels-toggle)
   (define-key tab-line-tab-map [double-mouse-1] #'self/ide-panels-toggle))
 
 ;; ─── 档私有键位覆写 ─────────────────────────────────────────────────
@@ -184,28 +199,34 @@ Alt+F1 的「在项目树中定位」调用本命令。C-S-e 在本档是最近�
 (defun self/ide--rebind (key command description &optional group)
   "把全局键 KEY 改绑到 COMMAND 并同步帮助数据源。
 `self/bind' 对重复 (key . mode) 声明直接报错，档内覆写只能用本函数：
-keymap-global-set 换实际绑定，plist-put 就地改写 `self:binding-spec'
-条目，Which-key 描述走 `self/binding--register-which-key' 正常通道
-（which-key-allow-multiple-replacements 已开，重注册即覆盖）。
-GROUP 非 nil 时连帮助分组一起改（self-ide-keys 把 IDEA 键收进同一组）。"
+keymap-global-set 换实际绑定；`self:binding-spec' 已有条目时就地改写
+命令、说明与分组，尚无条目时经 `self/binding--record' 新建记录（带
+GROUP，缺省归入 IDEA 键位组），保证 `<f1> ?' 帮助页与重复声明检查
+都覆盖这条键。Which-key 描述走 `self/binding--register-which-key'。"
   (keymap-global-set key command)
   (let ((entry (seq-find
                 (lambda (item)
                   (and (equal key (plist-get item :key))
                        (eq (or (plist-get item :mode) 'global) 'global)))
                 self:binding-spec)))
-    (when entry
-      (plist-put entry :command command)
-      (plist-put entry :description description)
-      (when group
-        (plist-put entry :group group))))
+    (if entry
+        (progn
+          (plist-put entry :command command)
+          (plist-put entry :description description)
+          (when group
+            (plist-put entry :group group)))
+      (self/binding--record
+       (list :key key
+             :command command
+             :description description
+             :group (or group "IDEA 键位")))))
   (self/binding--register-which-key key description))
 
-(self/ide--rebind "C-b" #'self/ide-panel-toggle "文件树开关")
-(self/ide--rebind "C-S-e" #'self/ide-panel-reveal "文件树定位当前文件")
-(self/ide--rebind "C-c w f" #'self/ide-panel-open "文件树面板")
-(self/ide--rebind "C-c w d" #'self/ide-panel-reveal "面板定位当前文件")
-(self/ide--rebind "C-c w T" #'self/ide-panels-toggle "双面板总开关")
+(self/ide--rebind "C-b" #'self/ide-panel-toggle "文件树开关" "窗口与面板")
+(self/ide--rebind "C-S-e" #'self/ide-panel-reveal "文件树定位当前文件" "窗口与面板")
+(self/ide--rebind "C-c w f" #'self/ide-panel-open "文件树面板" "窗口与面板")
+(self/ide--rebind "C-c w d" #'self/ide-panel-reveal "面板定位当前文件" "窗口与面板")
+(self/ide--rebind "C-c w T" #'self/ide-panels-toggle "双面板总开关" "窗口与面板")
 
 ;; ─── 新帧自动摆布局（左侧项目树）─────────────────────────────────
 ;; IDEA 启动只开左侧项目树，底槽终端留给 Alt+F12。本段覆盖
