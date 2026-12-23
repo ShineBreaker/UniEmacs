@@ -41,9 +41,9 @@ git clone https://github.com/ShineBreaker/UniEmacs "$env:APPDATA\.emacs.d"
 | `minimal`  | 底座：纯内建、可调试、秒开                                                                      | `UNI_EMACS_PROFILE=minimal` |
 | `portable` | Android 原生 Emacs 触屏                                                                         | Android 上自动；可 env 强制 |
 | `standard` | 桌面全量：增强的完整 Emacs 体验，重点是掌握 Emacs 独有特性（窄化/寄存器/宏/Ediff…）             | 默认档                      |
-| `ide`      | standard 超集，对齐 IntelliJ IDEA：Windows 默认键图、New UI Dark、项目树、命令面板、面包屑、blame、鼠标。对照见 `docs/ide-intellij.md` | `UNI_EMACS_PROFILE=ide`     |
+| `ide`      | minimal 底座 + 桌面共享能力层 + IDE 专属层，对齐 IntelliJ IDEA：Windows 默认键图、New UI Dark、项目树、命令面板、可点击面包屑、blame、鼠标平权。对照见 `docs/ide-intellij.md` | `UNI_EMACS_PROFILE=ide`     |
 
-> 两个桌面档是不同目标体验：standard 档把 Emacs 独有机制做成可学习的一等公民（含 `self-discover` 发现层）；ide 档承接 IntelliJ IDEA 的日常操作和 New UI 外观，在 standard 之上做键图、外观覆写与鼠标平权。键位对照见 `docs/ide-intellij.md`。
+> 两个桌面档是不同目标体验：standard 档把 Emacs 独有机制做成可学习的一等公民（含 `self-discover` 发现层）；ide 档承接 IntelliJ IDEA 的日常操作和 New UI 外观，从底座与共享能力层独立装配 IDE 专属模块，做键图、外观覆写与鼠标平权。键位对照见 `docs/ide-intellij.md`。
 
 > **个人可选层**：agenote 知识库、Superchat、Agent Shell/DSH/Guix、Jupyter、Neomacs 适配集中在 `modules/personal/`，不是独立档位。standard/ide 末尾按开关加载：全新安装默认关闭，桌面档且个人包已存在时自动开启；`UNI_EMACS_PERSONAL=1/0` 可强制，或在 Emacs 里 `M-x self/toggle-personal-modules`（写入状态目录 `personal.el`，下次启动生效）。
 

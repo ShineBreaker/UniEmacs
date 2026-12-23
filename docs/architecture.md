@@ -11,7 +11,7 @@ UniEmacs 把桌面端与手机端两份独立配置统一为单一代码库。�
 | `minimal`  | 全配置的底座，强调可调试性                     | 对标 nano / 未大量配置的 nvim、helix                                                                                                         | **零**（纯内建）  |
 | `portable` | Android 原生 Emacs 触屏                        | 触屏交互、tool-bar、移动端 Org/Roam、阅读                                                                                                    | elpaca 管理       |
 | `standard` | 桌面全量：增强的完整 Emacs 体验                | 重点是学习与掌握 **Emacs 独有特性**：窄化/寄存器/键盘宏/矩形/间接缓冲/Ediff/Sexp 导航等内建机制全开并中文导航化；编程栈、知识库、daemon 齐备 | Guix profile 管理 |
-| `ide`      | 对齐 IntelliJ IDEA（Windows 键图 + New UI） | standard 全部模块 + Treemacs 项目树 / 命令面板 / 面包屑 / 行内 blame / 鼠标层 + **IDEA Windows 键图与 New UI Dark**。对照见 [ide-intellij.md](ide-intellij.md) | Guix profile 管理 |
+| `ide`      | 对齐 IntelliJ IDEA（Windows 键图 + New UI） | minimal 底座 + 桌面共享能力层 + Treemacs 项目树 / 命令面板 / 可点击面包屑 / 行内 blame / 鼠标平权层 + **IDEA Windows 键图与 New UI Dark**。不加载 standard 体验层（roam/dashboard/discover/keys-desktop）。对照见 [ide-intellij.md](ide-intellij.md) | Guix profile 管理 |
 
 第三方包后端由**环境**决定，不是档位：Guix 环境走 profile 校验（`just` 只验不装），非 Guix 环境（Windows / 通用 Linux / Android）经 elpaca 安装——表中 standard/ide 的「Guix profile 管理」仅指 Guix 环境下的形态，详见 §4。
 
@@ -22,9 +22,9 @@ UniEmacs 把桌面端与手机端两份独立配置统一为单一代码库。�
 两个桌面档的定位分野是**不同的目标体验**，不是功能强弱：
 
 - `standard` 面向「把 Emacs 当 Emacs 用」：用内建补全栈（flex + 幽灵文本）、Dired 文件面板，并通过 `self-discover` 模块把窄化、寄存器、矩形、kmacro、间接缓冲、Ediff、hi-lock、递归 minibuffer 这类 Emacs 独门机制显式化——默认键位原样再登记换中文提示与帮助页条目，用户在 <f1> ? 速查表和 which-key 弹窗里就能把它们学完。
-- `ide` 面向「从 IntelliJ IDEA 迁过来」：键图用 IDEA 的 Windows / Linux 默认方案，外观用 2023+ New UI 的 Dark / Islands（编辑区浮在更暗的画布上、顶栏、状态栏）。左树、标签、面包屑、行内 blame、命令面板和鼠标平权（Ctrl+点击跳定义、Shift+滚轮横滚、行槽断点、代码右键）仍由 `modules/ide/` 承担。键位对照与做不到的地方见 [ide-intellij.md](ide-intellij.md)。
+- `ide` 面向「从 IntelliJ IDEA 迁过来」：键图用 IDEA 的 Windows / Linux 默认方案，外观用 2023+ New UI 的 Dark / Islands（编辑区浮在更暗的画布上、顶栏、状态栏）。左树、标签、可点击面包屑、行内 blame、命令面板和鼠标平权（Ctrl+点击跳定义/引用、悬停文档、Shift+滚轮横滚、标签右键菜单、行槽断点/折叠、代码右键）由 `modules/ide/` 承担。键位对照与做不到的地方见 [ide-intellij.md](ide-intellij.md)。
 
-`ide` 与 `standard` 的关系刻意做成「清单超集 + 末尾覆写」而非继承机制：ide.el 的模块序列前半与 standard.el 逐行同序，末端追加 `modules/ide/` 层完成覆写（三槽位 display-buffer 契约、corfu 栈接管行内补全、面包屑接管 header-line、鼠标层接管点击/滚轮语义，最后由 `self-ide-keys` 把日常键收成 IDEA Windows 键图）。standard 档保持语法可读优先；ide 档允许更复杂的实现。
+`ide` 与 `standard` 共用 `minimal` 底座与桌面共享能力层，但不再把 `standard` 的完整清单当超集：`ide.el` 只勾选 IDE 实际需要的模块，末端追加 `modules/ide/` 层完成覆写（三槽位 display-buffer 契约、corfu 栈接管行内补全、可点击面包屑接管 header-line、鼠标层接管点击/悬停/滚轮语义，最后由 `self-ide-keys` 把日常键收成 IDEA Windows 键图）。standard 档保持语法可读优先；ide 档允许更复杂的实现。
 
 ### 设计原则（按优先级）
 
@@ -168,20 +168,20 @@ self-package 检测顺序（self/package--guix-emacs-p，任一命中即 guix）
 | 模块                | 档位          | 内容                                                                                                                               |
 | ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `self-daemon`       | standard, ide | server-mode、daemon 预热、client 帧行为                                                                                            |
-| `self-discover`     | standard, ide | Emacs 独门特性发现层：窄化/寄存器/矩形/键盘宏/间接缓冲/Sexp/Ediff/hi-lock/递归 minibuffer 的内建键位再声明与行为开关（零三方依赖） |
-| `self-keys-desktop` | standard, ide | 桌面键位表（C-hjkl 移动、IDE 直达键、面板切换）；机制层在 self-keys                                                                |
+| `self-discover`     | standard      | Emacs 独门特性发现层：窄化/寄存器/矩形/键盘宏/间接缓冲/Sexp/Ediff/hi-lock/递归 minibuffer 的内建键位再声明与行为开关（零三方依赖） |
+| `self-keys-desktop` | standard      | 桌面键位表（C-hjkl 移动、IDE 直达键、面板切换）；机制层在 self-keys                                                                |
 
 ### 5.7 `modules/ide/` —— ide 档专属层（standard 之上的覆写/新增）
 
 | 模块                  | 档位  | 内容                                       |
 | --------------------- | ----- | ------------------------------------------ |
-| `self-ide-chrome`     | ide   | IDEA New UI Dark / Islands 配色与顶栏、绝对行号、面包屑、标签 Git/诊断着色、裁 menu/tool-bar、frame 标题、colorful-mode。字体沿用全局 Maple，本档不换家族 |
-| `self-ide-panel`      | ide   | Treemacs 左侧项目树（nerd-icons/deferred git/follow/tag-follow）。启动只开项目树；C-b 等键随后由 self-ide-keys 改成 IDEA 语义 |
+| `self-ide-chrome`     | ide   | IDEA New UI Dark / Islands 配色与顶栏、绝对行号、可点击面包屑（header-line 键图按段跳转）、标签 Git/诊断着色、裁 menu/tool-bar、frame 标题、colorful-mode；内边距写入 default-frame-alist 并挂 after-make-frame-functions。字体沿用全局 Maple，本档不换家族 |
+| `self-ide-panel`      | ide   | Treemacs 左侧项目树（nerd-icons/deferred git/follow/tag-follow），打开面板时刷新一次补偿 filewatch；双击标签按 per-frame 快照精确恢复左树/底槽；C-b 等键随后由 self-ide-keys 改成 IDEA 语义 |
 | `self-ide-slots`      | ide   | 三槽位窗口契约（左树/底面板/编辑区）：display-buffer-alist 声明层+兜底层，未声明 buffer 一律进底槽 |
-| `self-ide-completion` | ide   | vertico/orderless/marginalia/consult/embark 命令面板栈 + corfu/kind-icon/cape/eldoc-box 行内补全；关闭 completion-preview；C-S-o/M-s p 接管为 consult-imenu/consult-ripgrep |
-| `self-ide-mouse`      | ide   | 鼠标平权层：Shift+滚轮横滚、gutter（行号槽/fringe）点击切换 dape 断点、prog buffer 右键「代码」子菜单；登记已就绪的 Ctrl+点击跳定义/Ctrl+滚轮缩放 |
-| `self-ide-blame`      | ide   | 行内 Git blame（idle 防抖 + 异步 porcelain + 行尾 overlay） |
-| `self-ide-keys`       | ide   | IDEA Windows / Linux 默认键图（最后加载）。双击 Shift、Ctrl+G、无选区的 Ctrl+C/X 等缺口见 [ide-intellij.md](ide-intellij.md) |
+| `self-ide-completion` | ide   | vertico/orderless/marginalia/consult/embark 命令面板栈 + corfu/kind-icon/cape/eldoc-box 行内补全；关闭 completion-preview；C-S-o/M-s p 接管为 consult-imenu/consult-ripgrep；向 daemon 预热队列追加 vertico/consult/corfu/treemacs |
+| `self-ide-mouse`      | ide   | 鼠标平权层：Ctrl+点击跳定义、Ctrl+Meta+点击跳引用、鼠标静止 0.7s 触发 eldoc-box 文档浮窗、Shift+滚轮横滚、窗口分隔线拖拽、标签右键菜单与 Shift+滚轮切标签、gutter 单击断点/Shift 或双击折叠（prog-mode 启用 hs-minor-mode）、prog buffer 右键「代码」子菜单（:keys 动态查 IDEA 键图） |
+| `self-ide-blame`      | ide   | 行内 Git blame（idle 防抖 + 异步 porcelain + 行尾 overlay）；当前行有 Flymake 诊断时让位不渲染 |
+| `self-ide-keys`       | ide   | IDEA Windows / Linux 默认键图（最后加载）；自带帮助/右键/配置入口与 C-hjkl、C-z/C-/ 等基础直达键，不再依赖 self-keys-desktop。双击 Shift、Ctrl+G、无选区的 Ctrl+C/X 等缺口见 [ide-intellij.md](ide-intellij.md) |
 
 ### 5.8 `modules/personal/` —— 个人可选层（standard/ide 按开关追加，非档位）
 

@@ -80,8 +80,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 |------|------|------|----------|
 | self-editing.el | 物理折行 `if` | android | 触屏任何 buffer 都 `visual-line`，桌面按模式 |
 | self-editing-ext.el | `self--maybe-enable-indent-bars` | gui | 仅图形帧开 `indent-bars` |
-| self-touch-completion.el | `completion-styles` `setq` | android | 触屏 orderless，桌面 flex |
-| self-touch-completion.el | vertico 栈 `when` | android | 触屏 vertico 平铺，桌面默认 |
+| self-touch-completion.el | minibuffer 软键盘抑制 hook | android | minibuffer 输入时不自动弹软键盘（vertico 等补全栈按需启动，无平台分支） |
 | self-bootstrap.el | `self:bootstrap-font-directory` | android, windows, linux | 字体落点三平台各异（Android 应用 fonts/、Windows per-user 目录、Linux fontconfig 用户目录） |
 | self-bootstrap.el | `self:bootstrap-tar-program` | windows | 钉死 System32 bsdtar，避开 Git Bash GNU tar 的 colon 陷阱与 zip 不支持 |
 | self-bootstrap.el | `self/bootstrap--font-needed-p` | guix | 归 Guix 声明管理的字体跳过下载（`UNI_EMACS_FONT_DOWNLOAD=1` 可强制） |
@@ -121,8 +120,8 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 |------|------|------|----------|
 | self-ui-touch.el | 字体 `let`（font-spec） | gui | 图形帧才设 Maple Mono NF CN |
 | self-ui-touch.el | auto-save-visited `when` | android | 触屏定期真保存（FUSE 直写、无 #file# 垃圾） |
-| self-touch.el | Android 触屏特化 `when` | android | 默认落点共享存储根、标题双击折叠绑定等 |
-| self-misc.el | server-start `when` | android | Android 起 emacsclient server |
+| self-touch.el | Android 触屏特化 `when` | android | 默认落点共享存储根、标题双击折叠绑定、modifier-bar 首次点钮才启用等 |
+| self-flomo.el | `self/flomo--insert-permission-notice` | android | 存储权限未授予时在速记首屏插入一键申请提示 |
 | self-glyph.el | `self/glyph-nf-p` | gui, tty | NF 字形降级判定（tty 由 `UNI_EMACS_NF_TTY=1` 开） |
 | self-bar.el | tool-bar 安装 `when` | android | 基础/org 笔记两套上下文工具栏 + 套主题后整条重装 |
 
@@ -138,7 +137,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-org.el | `self/org-modern--apply-display` | tty | 终端 org-modern 星号/表格降级 |
 | self-org.el | 触屏面板 `when` | android | 确认面板整块按平台守卫 |
 | self-roam.el | SQLite 后端警示 `when` | android | 缺 sqlite 时提示 Termux 装包 |
-| self-roam.el | `use-package org-roam` | android | `:init` 选连接器 + 清孤儿 sqlite3 进程；`:config` 关全量 autosync |
+| self-roam.el | `use-package org-roam` | android | `:init` 选连接器；`:config` 关全量 autosync；`with-eval-after-load` 且库存在时清孤儿 sqlite3 进程 |
 
 ### prog / desktop / ide
 
@@ -150,8 +149,9 @@ prog 域**没有平台谓词分支**——它的适配是环境探测型（§5�
 |------|------|------|----------|
 | self-daemon.el | `self/daemon--heal-server-auth-dir` | windows | 开 server-mode 前自愈认证目录所有权（管理员启动留下的 RID 544 quirk） |
 | self-terminal.el | `self/ghostel-export-git-editor` | neomacs, gnu | GIT_EDITOR 按前端选 neomacsclient / emacsclient |
-| self-ide-chrome.el | `self/ide--apply-island-geometry` | gui | 图形帧内边距与窗口缝；TTY 不写宽度。字体不在本档改，沿用 self-theme 的 Maple |
+| self-ide-chrome.el | `self/ide--apply-island-geometry` | gui | 图形帧内边距与窗口缝，写入 default-frame-alist 并挂 after-make-frame-functions；TTY 不写宽度。字体不在本档改，沿用 self-theme 的 Maple |
 | self-ide-panel.el | `self/ide--startup-layout` | gui | 图形帧才摆左侧项目树 |
+| self-ide-mouse.el | `self/ide--hover-tick` | gui | 空闲定时器只在图形帧检查鼠标像素位置，prog-mode 窗口静止 0.7s 触发 eldoc-box 文档浮窗 |
 
 ## 5. 环境探测型适配（不打标记）
 
