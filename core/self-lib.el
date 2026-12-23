@@ -379,6 +379,80 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
               (format "(setq self:profile '%s)\n" profile)))
     (message "已写入 %s：下次启动加载 %s 档（当前会话不变）。" file profile)))
 
+;; ─── 个人可选层开关与加载 ─────────────────────────────────────────
+;;
+;; 个人层模块集中在 modules/personal/ 与 profiles/personal.el，由
+;; standard / ide 档末尾经 `self/load-personal-layer' 按开关加载。优先级：
+;; 环境变量 UNI_EMACS_PERSONAL（1/0）→ personal.el 覆盖 → 桌面档且个人包已存在。
+
+(defconst self:personal-config-file
+  (expand-file-name "personal.el" self:etc-directory)
+  "个人模块层开关覆盖文件（放 `self:etc-directory' 状态目录，不污染仓库）。
+由 `M-x self/toggle-personal-modules' 写入，内容形如
+`(setq self:enable-personal-modules t)'；环境变量 UNI_EMACS_PERSONAL
+（1 开 / 0 关）优先级更高。")
+
+(defvar self:enable-personal-modules nil
+  "个人模块层开关覆盖值，由 `self:personal-config-file' 在启动时读入。")
+
+(when (file-exists-p self:personal-config-file)
+  (condition-case err
+      (load self:personal-config-file nil t)
+    (error
+     (display-warning 'self-lib
+                      (format "个人层开关文件加载失败（%s），按自动探测处理：%s"
+                              self:personal-config-file (error-message-string err))))))
+
+(defun self/personal-layer-enabled-p ()
+  "判断个人模块层是否启用（优先级从高到低）：
+1. 环境变量 `UNI_EMACS_PERSONAL' 为 \"1\" 开启、\"0\" 关闭；
+2. 覆盖文件 `self:personal-config-file' 存在时取 `self:enable-personal-modules'；
+3. 自动探测：仅 standard / ide 档且个人包（agenote / superchat / dsh-emacs）
+   已有任一个可 locate 时默认开启，全新安装默认关闭。"
+  (let ((env (getenv "UNI_EMACS_PERSONAL")))
+    (cond
+     ((equal env "1") t)
+     ((equal env "0") nil)
+     ((file-exists-p self:personal-config-file)
+      (and self:enable-personal-modules t))
+     ((and (memq self:profile '(standard ide))
+           (or (locate-library "agenote")
+               (locate-library "superchat")
+               (locate-library "dsh-emacs")))
+      t)
+     (t nil))))
+
+(defun self/load-personal-layer ()
+  "在 `self/personal-layer-enabled-p' 为真时加载 profiles/personal.el。
+只供 `profiles/standard.el' 与 `profiles/ide.el' 末尾调用；加载过则跳过（幂等）。
+加载失败直接报错，个人层是显式启用的可选层。"
+  (when (and (self/personal-layer-enabled-p)
+             (not (featurep 'self-profile-personal)))
+    (let ((file (expand-file-name "profiles/personal.el" self:repo)))
+      (condition-case err
+          (load file nil nil)
+        (error
+         (error "UniEmacs: 加载个人层失败（%s）：%s"
+                file (error-message-string err)))))))
+
+(defun self/toggle-personal-modules ()
+  "切换个人模块层开关并写入 `self:personal-config-file'，下次启动生效。
+交互命令：M-x self/toggle-personal-modules；当前会话不改变已加载模块。
+环境变量 UNI_EMACS_PERSONAL 优先级高于本文件时，其值仍生效。"
+  (interactive)
+  (let ((next (not (self/personal-layer-enabled-p)))
+        (dir (file-name-directory self:personal-config-file)))
+    (unless (file-directory-p dir)
+      (make-directory dir t))
+    (with-temp-file self:personal-config-file
+      (insert ";; 由 M-x self/toggle-personal-modules 生成；\n"
+              ";; 环境变量 UNI_EMACS_PERSONAL（1 开 / 0 关）优先于本文件。\n"
+              (format "(setq self:enable-personal-modules %s)\n"
+                      (if next "t" "nil"))))
+    (setq self:enable-personal-modules next)
+    (message "个人模块层已%s（写入 %s，下次启动生效）。"
+             (if next "开启" "关闭") self:personal-config-file)))
+
 ;; ─── 模块耗时记录与排障环境变量 ──────────────────────────────────
 
 (defvar self--module-timings '()

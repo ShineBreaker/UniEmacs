@@ -109,18 +109,25 @@ compile:
       pre=$(UNI_EMACS_PROFILE="$p" "$emacs_bin" --batch -q -l early-init.el -l init.el --eval '(message "PRECHECK-OK")' </dev/null 2>&1)
       echo "$pre" | grep -q "PRECHECK-OK" || { echo "FAIL: $p 档配置预检未通过（包未就绪），编译中止。加载日志："; echo "$pre" | head -20; exit 2; }
     done
+    # 个人可选层单独预检：UNI_EMACS_PERSONAL=1 强制启用个人包清单与模块。
+    pre=$(UNI_EMACS_PROFILE=standard UNI_EMACS_PERSONAL=1 "$emacs_bin" --batch -q -l early-init.el -l init.el --eval '(message "PRECHECK-OK")' </dev/null 2>&1)
+    echo "$pre" | grep -q "PRECHECK-OK" || { echo "FAIL: personal 层预检未通过（包未就绪），编译中止。加载日志："; echo "$pre" | head -20; exit 2; }
     # 防御历史残留：清仓库内全部 .elc，保证从源码自洽出发。
     find . -name "*.elc" -not -path "./.sandbox*" -delete
     fail=0
     for f in early-init.el init.el core/*.el modules/*/*.el profiles/*.el; do
       echo "--- compile: $f ---"
-      # profiles/<档>.el 按其所属档加载配置编译（包按档隔离）；其余
-      # 文件用默认档。ide 专属包只有 ide 档会话才进 load-path。
+      # profiles/<档>.el 按其所属档加载配置编译（包按档隔离）；个人层文件以
+      # standard 档加 UNI_EMACS_PERSONAL=1 加载；其余文件用默认档。ide 专属包只有
+      # ide 档会话才进 load-path。
+      extra_env=""
       case "$f" in
+        modules/personal/*.el|profiles/personal.el)
+          prof="standard"; extra_env="UNI_EMACS_PERSONAL=1" ;;
         profiles/*.el) prof=$(basename "$f" .el) ;;
         *) prof="standard" ;;
       esac
-      out=$(UNI_EMACS_PROFILE="$prof" "$emacs_bin" --batch -q -l early-init.el -l init.el --eval "(byte-compile-file \"$f\")" --eval '(message "COMPILE-DONE")' </dev/null 2>&1) || { echo "FAIL(进程退出): $f"; echo "$out"; fail=1; continue; }
+      out=$(env $extra_env UNI_EMACS_PROFILE="$prof" "$emacs_bin" --batch -q -l early-init.el -l init.el --eval "(byte-compile-file \"$f\")" --eval '(message "COMPILE-DONE")' </dev/null 2>&1) || { echo "FAIL(进程退出): $f"; echo "$out"; fail=1; continue; }
       echo "$out" | grep -q "COMPILE-DONE" || { echo "FAIL(哨兵缺失): $f"; echo "$out"; fail=1; continue; }
       # 项目验收要求全量 byte-compile 零警告。加载配置时出现的第三方
       # 警告同样让本次编译失败，避免依赖环境把问题静默放行。

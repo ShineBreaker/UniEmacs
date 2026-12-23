@@ -10,13 +10,14 @@
 ;; 小节，经验卡目标函数与类别预取一并跟来，因为它们直接依赖 agenote 的 CLI 与
 ;; entry-types 约定）。
 ;;
-;; Profiles: standard, ide
+;; Profiles: personal
 ;; Requires: self-org（capture 模板装配点）、self-lib（路径常量）、
 ;;           self-keys（self/bind、self/declare-binding-group）
 ;; Packages: agenote
 ;;
-;; 挂 standard 档、不挂 portable：Android 上没有 agenote 这个 CLI，经验卡类别预取
-;; 必然落回内置列表，18 个 C-c o k 命令也全部是 shell-out。按 AGENTS.md §2，
+;; 个人扩展层模块：standard / ide 桌面档经 `self/load-personal-layer' 按开关加载，
+;; portable 与全新安装默认不加载。Android 上没有 agenote CLI，经验卡类别预取
+;; 必然落回内置列表，17 个 C-c o k 命令也全部是 shell-out。按 AGENTS.md §2，
 ;; 档位差异只经 manifest 表达，模块内不做自我裁剪。
 ;;
 ;; 与本地 agenote 知识库命令行工具的集成
@@ -85,8 +86,8 @@
                   "确保所有 Org 相关目录存在。")
 (declare-function self/org--install-capture-templates "self-org"
                   "把本模块与 self-agenote 的模板装配进 `org-capture-templates'。")
-;; 模板表在 self-org.el 里声明，本模块只往里赋值
-(defvar self/agenote-capture-templates)
+;; 通用扩展点在 self-org.el 里声明，本模块只往里赋值额外模板表
+(defvar self/org-extra-capture-templates)
 
 ;; agenote 是第三方包，下面 `:custom' 在加载期给这三个变量设值；
 ;; 重定位后由 `self/agenote--sync-directories' 重设，先声明供编译识别。
@@ -289,7 +290,7 @@
 ;; 用顺序赋值而不是 dolist + push：push 会把三张卡反序（ascended/mistake/note），
 ;; 而 org-capture 的选择菜单按表序显示、用字母键选，顺序必须与桌面端一致
 ;; （kn 笔记 → km 踩坑 → ka 最优解）。
-(setq self/agenote-capture-templates
+(setq self/org-extra-capture-templates
       (list self:org-capture-tpl-note
             self:org-capture-tpl-mistake
             self:org-capture-tpl-ascended))

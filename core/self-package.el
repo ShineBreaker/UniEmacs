@@ -58,6 +58,10 @@
 (MELPA名 . GUIX名) cons（两边名不一致时，如 (corfu . emacs-corfu)）。
 `self/package-ensure' 按后端消费这份清单。")
 
+(defvar self:personal-packages '()
+  "个人可选层的第三方包清单，由 profiles/personal.el 设置。
+形状同 `self:profile-packages'，由 `self/package-ensure-extra' 按后端消费。")
+
 (defvar self:package-recipes
   '((org-modern-indent :host github :repo "jdtsmith/org-modern-indent")
     ;; agenote 是本机私有包（monorepo 子目录），MELPA/ELPA 菜单里没有；
@@ -435,6 +439,17 @@ elpaca 后端自动安装缺失的包（仅限无 Guix 的环境）。
                "无 Guix，由 elpaca 自动安装"))
     (if (null pkgs)
         (message "UniEmacs: 包清单为空，跳过包管理（后端 %s）" backend)
+      (if (eq backend 'guix)
+          (self/package--ensure-guix pkgs)
+        (self/package--ensure-elpaca pkgs)))))
+
+(defun self/package-ensure-extra (packages)
+  "按后端校验或安装增量包清单 PACKAGES（形状同 `self:profile-packages'）。
+guix 后端只校验缺失并告警，不中断启动；elpaca 后端自动安装缺失的包。
+空清单直接返回，不碰网络。供 profiles/personal.el 等可选层调用。"
+  (let* ((pkgs (self/package--normalize-list packages))
+         (backend (self/package-backend)))
+    (when pkgs
       (if (eq backend 'guix)
           (self/package--ensure-guix pkgs)
         (self/package--ensure-elpaca pkgs)))))

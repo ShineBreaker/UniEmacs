@@ -112,7 +112,7 @@ for f in modules/*/self-*.el; do
   [ -f "$f" ] || continue
   m="$(basename "$f" .el)"
   declared="$(grep -m1 '^;; Profiles:' "$f" | sed 's/.*Profiles://;s/（.*//')"
-  for p in minimal portable standard ide; do
+  for p in minimal portable standard ide personal; do
     if echo "$declared" | grep -qw "$p"; then
       profile_requires "$m" "$p" \
         || viol "$f" 1 "declares-profile-$p-but-not-required"

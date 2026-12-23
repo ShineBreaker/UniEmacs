@@ -4,7 +4,7 @@
 ;; SPDX-License-Identifier: MIT
 
 ;;; Commentary:
-;; Profiles: standard, ide
+;; Profiles: personal
 ;; Requires: self-keys（`self/bind'、`self/declare-binding-group'）、
 ;;           self-lib（`self:var-directory'）
 ;; Packages: superchat

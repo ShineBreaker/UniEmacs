@@ -4,7 +4,7 @@
 ;; SPDX-License-Identifier: MIT
 
 ;;; Commentary:
-;; Profiles: standard, ide
+;; Profiles: personal
 ;; Requires: self-keys
 ;; Packages: agent-shell, dsh-emacs, guix
 ;;

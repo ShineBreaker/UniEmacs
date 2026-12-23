@@ -53,7 +53,12 @@ for f in "${files[@]}"; do
   out_file="$(mktemp "${TMPDIR:-/tmp}/uniemacs-compile.XXXXXX")"
 
   # stdin /dev/null：batch 交互提示（如 agenda 文件缺失询问）防阻塞。
-  HOME="$(pwd)/.sandbox" UNI_EMACS_PROFILE="$profile" \
+  extra_env=""
+  case "$f" in
+    modules/personal/*.el|profiles/personal.el)
+      extra_env="UNI_EMACS_PERSONAL=1" ;;
+  esac
+  env $extra_env HOME="$(pwd)/.sandbox" UNI_EMACS_PROFILE="$profile" \
     timeout 300 emacs --batch -q -l early-init.el -l init.el \
          --eval "(byte-compile-file \"$f\")" \
     </dev/null >"$out_file" 2>&1 || true

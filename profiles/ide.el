@@ -30,9 +30,9 @@
 ;;; Code:
 
 ;; ─── 本档第三方包清单 ─────────────────────────────────────────────
-;; standard 档清单原样保留，尾部追加 ide 专属包。新增第三方包须同时在
-;; manifest.scm（Guix 侧）登记。vertico 栈在本档是桌面组件而非
-;; Android 专属（与 portable 档共用同一批包）。
+;; standard 档清单原样保留（个人层 6 个包除外，见 profiles/personal.el），
+;; 尾部追加 ide 专属包。新增第三方包须同时在 manifest.scm（Guix 侧）登记。
+;; vertico 栈在本档是桌面组件而非 Android 专属（与 portable 档共用同一批包）。
 (setq self:profile-packages
       '(;; standard 档清单（与 profiles/standard.el 保持一致，勿增删其一忘其二）
         dashboard nerd-icons minibuffer-line
@@ -44,12 +44,8 @@
         org-roam emacsql
         markdown-mode
         apheleia dape envrc rainbow-delimiters
-        jupyter
         fish-mode gdscript-mode kdl-mode nix-mode pdf-tools zig-mode
-        agent-shell dsh-emacs guix
         ghostel
-        agenote
-        superchat
 
         ;; ide 档新增
         vertico orderless marginalia consult embark embark-consult
@@ -70,12 +66,9 @@
  'self-session 'self-bootstrap 'self-windowing 'self-keys 'self-debug
  'self-completion 'self-editing 'self-editing-ext
  'self-theme 'self-help-zh 'self-terminal 'self-org 'self-roam
- 'self-agenote 'self-prog 'self-langs 'self-jupyter 'self-vcs 'self-project
- 'self-modeline 'self-tabline 'self-glyph 'self-dashboard 'self-apps
- 'self-superchat 'self-daemon 'self-discover 'self-keys-desktop
- ;; Neomacs 前端专属渲染适配（GNU Emacs 下空转）；与 standard 档同序，
- ;; 排在 self-keys-desktop 之后、ide 键图覆写之前。
- 'self-neomacs)
+ 'self-prog 'self-langs 'self-vcs 'self-project
+ 'self-modeline 'self-tabline 'self-glyph 'self-dashboard
+ 'self-daemon 'self-discover 'self-keys-desktop)
 
 ;; ─── ide 专属层 ───────────────────────────────────────────────────
 ;;
@@ -105,5 +98,7 @@
 (require 'self-ide-blame)
 (require 'self-ide-keys)
 
+;; 个人可选层：agenote / apps / superchat / jupyter / neomacs 在开关打开时加载。
+(self/load-personal-layer)
 (provide 'self-profile-ide)
 ;;; ide.el ends here

@@ -1,7 +1,7 @@
 ;;; self-neomacs.el --- Neomacs GPU 前端专属适配 -*- lexical-binding: t; -*-
 
 ;;; Commentary:
-;; Profiles: standard, ide
+;; Profiles: personal
 ;; Requires: self-lib（`self:neomacs-p'）、self-keys（`self/bind'、`self/declare-binding-group'）
 ;;
 ;; Neomacs 与 GNU Emacs 共用同一套 Elisp 内核，但显示层是 Rust + wgpu 重写的。

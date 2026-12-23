@@ -4,7 +4,7 @@
 ;; 桌面全量学习档：目标是增强的完整 Emacs 体验，重点在于学习与掌握
 ;; Emacs 独有特性。桌面默认档（IDE 档请显式选 ide）。勾选全部模块，
 ;; 含编程栈（语言 / LSP / VCS / 工程）、
-;; 终端面板、知识库适配、桌面键位表，以及 self-discover——把窄化、
+;; 终端面板、桌面键位表，以及 self-discover——把窄化、
 ;; 寄存器、键盘宏、矩形、间接缓冲、Ediff、hi-lock、递归 minibuffer
 ;; 等 Emacs 独门机制翻出来并中文化的那一层。
 ;;
@@ -13,7 +13,8 @@
 ;;
 ;; 本档与 portable 档共享 core/ 与 modules/，差异只在清单勾选：桌面专属的
 ;; 编程栈与键位表在这里加载，触屏设施（self-ui-touch / self-touch /
-;; self-bar / self-reading）与它们的包不在本档。
+;; self-bar / self-reading）与它们的包不在本档。个人模块层（知识库 / Agent /
+;; Jupyter / Neomacs 等）由文件末尾的 `self/load-personal-layer' 按开关追加。
 ;;
 ;; 平台差异（`self:android-p'）仍由各模块内部守卫承担：standard 档跑在桌面，
 ;; 但 emacsclient 也可能从终端连上来，那些守卫会在运行时自然退化。
@@ -38,12 +39,8 @@
         org-roam emacsql
         markdown-mode
         apheleia dape envrc rainbow-delimiters
-        jupyter
         fish-mode gdscript-mode kdl-mode nix-mode pdf-tools zig-mode
-        agent-shell dsh-emacs guix
-        ghostel
-        agenote
-        superchat))
+        ghostel))
 
 (self/package-ensure)
 
@@ -61,11 +58,10 @@
 ;; · self-help-zh    which-key 中文层与帮助入口，依赖 self-keys。
 ;; · self-editing / self-editing-ext  纯内建编辑底座与第三方编辑增强；
 ;;                   self-terminal 依赖 self-editing 的 `self--buffers-in-mode'。
-;; · self-org        Org 栈；self-agenote 的 capture 模板挂在它的装配点上。
-;; · self-agenote    经验卡知识库，必须晚于 self-org。
-;; · self-prog / self-langs / self-jupyter / self-vcs / self-project  编程栈。
-;;   self-jupyter 排在 self-langs 之后：REPL 与 Org Babel 块要等语言
-;;   模式都注册完，才有稳定的 python-mode 等宿主 buffer 可挂。
+;; · self-org        Org 栈；个人扩展层（self-agenote）的 capture 模板经
+;;                   `self/org-extra-capture-templates' 注入。
+;; · self-prog / self-langs / self-vcs / self-project  编程栈。
+;;   self-langs 先注册各语言 mode；jupyter 等个人层模块在文件末尾按开关加载。
 ;; · self-modeline   mode-line 增强，必须早于 self-tabline。
 ;; · self-glyph      字形回退原语，self-dashboard 的桌面分支在加载期
 ;;                   就调用 `self/glyph'，必须排在它前面。
@@ -79,12 +75,12 @@
  'self-session 'self-bootstrap 'self-windowing 'self-keys 'self-debug
  'self-completion 'self-editing 'self-editing-ext
  'self-theme 'self-help-zh 'self-terminal 'self-org 'self-roam
- 'self-agenote 'self-prog 'self-langs 'self-jupyter 'self-vcs 'self-project
- 'self-modeline 'self-tabline 'self-glyph 'self-dashboard 'self-apps
- 'self-superchat 'self-daemon 'self-discover 'self-keys-desktop
- ;; Neomacs 前端专属渲染适配：GNU Emacs 下整模块空转；键位注册依赖
- ;; self-keys，故排在 self-keys-desktop 之后。
- 'self-neomacs)
+ 'self-prog 'self-langs 'self-vcs 'self-project
+ 'self-modeline 'self-tabline 'self-glyph 'self-dashboard
+ 'self-daemon 'self-discover 'self-keys-desktop)
+
+;; 个人可选层：agenote / apps / superchat / jupyter / neomacs 在开关打开时加载。
+(self/load-personal-layer)
 
 (provide 'self-profile-standard)
 ;;; standard.el ends here
