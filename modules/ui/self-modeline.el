@@ -102,9 +102,18 @@ daemon 伪帧漏掉 face 初始化时以此补齐；正常帧上是幂等重算�
 (declare-function nerd-icons-faicon "nerd-icons")
 (declare-function nerd-icons-mdicon "nerd-icons")
 
-;; `self:nerd-icons-available' 的唯一定义在 core/self-lib.el（跨模块
-;; 共享能力变量）；此处只声明不赋值。
-(defvar self:nerd-icons-available)
+;; nerd-icons 默认认独立字体 "Symbols Nerd Font Mono"，本配置不另装它——
+;; NF 字形已含在主字体 `self:font-family' 里。家族名必须在包加载前置好：
+;; `nerd-icons-define-icon' 加载时把当前值固化进各图标族的 family 函数，
+;; 加载后再改就晚了（modeline/tabline/dashboard/treemacs 全在这一处取字形）。
+(defvar self:font-family)
+(defvar nerd-icons-font-family)
+(setq nerd-icons-font-family self:font-family)
+
+(defvar self:nerd-icons-available (require 'nerd-icons nil t)
+  "nerd-icons 包是否已加载；图标渲染的统一守卫变量。
+缺包环境返回 nil 不报错；UI 模块（modeline/tabline/dashboard）
+据此走字形降级链，不在各自文件里重复探测。")
 
 ;; 渲染状态放在最前面声明：段求值、刷新调度、消息接管三段都要读它，
 ; 声明放在用点之后会触发 byte-compile 的自由变量告警。

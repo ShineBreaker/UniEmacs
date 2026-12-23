@@ -326,18 +326,6 @@ self-theme 的外观应用、self-ui-touch 触屏档与 self-bootstrap 的安装
 判定都读它。ide 档不另换字体族，编辑区、顶栏和终端沿用这里。
 普通版 Maple Mono 无 NF 图标字形，装了也不算数（判定只认这个全名）。")
 
-;; nerd-icons 默认认独立字体 "Symbols Nerd Font Mono"，本配置不另装它——
-;; NF 字形已含在主字体 `self:font-family' 里。家族名必须在包加载前置好：
-;; `nerd-icons-define-icon' 加载时把当前值固化进各图标族的 family 函数，
-;; 加载后再改就晚了（modeline/tabline/dashboard/treemacs 全在这一处取字形）。
-(defvar nerd-icons-font-family)
-(setq nerd-icons-font-family self:font-family)
-
-(defvar self:nerd-icons-available (require 'nerd-icons nil t)
-  "nerd-icons 包是否已加载；图标渲染的统一守卫变量。
-缺包环境返回 nil 不报错；UI 模块（modeline/tabline/dashboard）
-据此走字形降级链，不在各自文件里重复探测。")
-
 (defcustom self:large-file-size-threshold (* 2 1024 1024)
   "关闭高成本显示功能的文件大小阈值（字节）。
 self-theme 的行号开关与 self-prog 的大文件降级共用同一阈值。"
@@ -359,6 +347,10 @@ self-theme 的行号开关与 self-prog 的大文件降级共用同一阈值。"
             ((equal name "ide") 'ide)
             (t 'standard)))))
   ;; load 是文件 I/O，condition-case 包裹是允许的场景。
+  (setq self--module-timings nil
+        self--skipped-modules nil
+        self--failed-modules nil
+        self--require-stopped nil)
   (let ((file (expand-file-name (format "profiles/%s.el" profile)
                                 self:repo)))
     (condition-case err
@@ -387,38 +379,153 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
               (format "(setq self:profile '%s)\n" profile)))
     (message "已写入 %s：下次启动加载 %s 档（当前会话不变）。" file profile)))
 
-;; ─── 模块耗时记录 ────────────────────────────────────────────────
+;; ─── 模块耗时记录与排障环境变量 ──────────────────────────────────
 
 (defvar self--module-timings '()
   "已加载模块的耗时表，元素为 (FEATURE . 秒数）。
 由 `self/require-all' 记录，供 `self/startup-report' 打印。")
 
+(defvar self--skipped-modules '()
+  "本次加载被跳过的模块列表（符号，按加载顺序）。
+来源：`UNI_EMACS_SKIP_MODULES' 与 `UNI_EMACS_STOP_AFTER' 截断后的剩余模块。")
+
+(defvar self--failed-modules '()
+  "安全模式下加载失败的模块表，元素为 (FEATURE . 错误消息字符串)。")
+
+(defvar self--require-stopped nil
+  "是否已命中 `UNI_EMACS_STOP_AFTER' 截断点。
+保存在跨多次 `self/require-all' 调用间，避免后续可选层绕过截断。")
+
+(defun self--env-enabled-p (name)
+  "环境变量 NAME 的值是否为字符串 \"1\"。"
+  (equal (getenv name) "1"))
+
+(defun self--env-module-list (name)
+  "读取逗号分隔的环境变量 NAME，返回去空白的模块名字符串列表。"
+  (let ((value (getenv name)))
+    (when value
+      (let (names)
+        (dolist (part (split-string (replace-regexp-in-string
+                                          "[ \t\n\r]+" "" value)
+                                        "," t))
+          (push part names))
+        (nreverse names)))))
+
+(defun self--env-module-name (name)
+  "读取环境变量 NAME 中的单个模块名（去掉空白），未设置或为空时返回 nil。"
+  (let ((trimmed (replace-regexp-in-string
+                 "[ \t\n\r]+" "" (or (getenv name) ""))))
+    (when (> (length trimmed) 0)
+      trimmed)))
+
+(defun self--record-timing (feat start)
+  "把 FEAT 从 START 起的耗时记入 `self--module-timings'。"
+  (push (cons feat (float-time (time-subtract (current-time) start)))
+        self--module-timings))
+
+(defun self--load-module-with-timing (feat debug)
+  "加载 FEAT 并记录耗时；DEBUG 非 nil 时打印 [load] 行。"
+  (let ((start (current-time)))
+    (require feat)
+    (self--record-timing feat start)
+    (when debug
+      (message "[load] %s ... %.3fs" feat
+               (cdr (assoc feat self--module-timings))))
+    t))
+
+(defun self--load-module-safe (feat debug)
+  "安全模式下加载 FEAT；失败时不中断并记入 `self--failed-modules'。"
+  (condition-case err
+      (self--load-module-with-timing feat debug)
+    (error
+     (let ((msg (error-message-string err)))
+       (setq self--failed-modules
+             (append self--failed-modules (list (cons feat msg))))
+       (display-warning 'self-lib
+                        (format "UniEmacs: 模块 %s 加载失败：%s" feat msg))
+       nil))))
+
 (defun self/require-all (&rest features)
-  "按序 require FEATURES，并把每个耗时记入 `self--module-timings'。
-供各 profile 文件使用。加载失败直接报错中断：profile 的 require
-序列即依赖契约，不静默跳过。"
-  (dolist (feat features)
-    (let ((start (current-time)))
-      (require feat)
-      (push (cons feat (float-time (time-subtract (current-time) start)))
-            self--module-timings))))
+  "按序 require FEATURES，并把耗时与排障状态累加记入对应变量。
+供各 profile 与可选层文件使用；同一次启动可调用多次而不覆盖先前计时。
+默认加载失败直接报错中断：profile 的 require 序列即依赖契约，不静默跳过。
+环境变量：`UNI_EMACS_SKIP_MODULES'（逗号分隔，命中跳过）、
+`UNI_EMACS_STOP_AFTER'（加载完该模块即停，其余记入跳过）、
+`UNI_EMACS_SAFE_MODE'（=1 时单个模块失败不中断）、
+`UNI_EMACS_DEBUG'（=1 时打开 debug-on-error 并打印每个模块耗时）。"
+  (let ((debug (self--env-enabled-p "UNI_EMACS_DEBUG"))
+        (safe (self--env-enabled-p "UNI_EMACS_SAFE_MODE"))
+        (skip (self--env-module-list "UNI_EMACS_SKIP_MODULES"))
+        (stop-after (self--env-module-name "UNI_EMACS_STOP_AFTER")))
+    (when debug
+      (setq debug-on-error t))
+    (dolist (feat features)
+      (let ((name (symbol-name feat)))
+        (cond
+         ((or self--require-stopped (member name skip))
+          (setq self--skipped-modules
+                (append self--skipped-modules (list feat)))
+          (message "UniEmacs: 跳过模块 %s" name))
+         (t
+          (if safe
+              (self--load-module-safe feat debug)
+            (self--load-module-with-timing feat debug))
+          (when (equal name stop-after)
+            (setq self--require-stopped t))))))))
 
 (defun self--format-timing (entry)
   "把 (FEATURE . 秒数) 格式化为可读字符串。"
   (format "%s %.3fs" (car entry) (cdr entry)))
 
+(defun self--startup-report-text ()
+  "生成 `*UniEmacs 启动报告*' 的完整文本。"
+  (let* ((entries (reverse self--module-timings))
+         (total 0.0)
+         (top (seq-take (sort (copy-sequence entries)
+                              (lambda (a b) (> (cdr a) (cdr b))))
+                        5)))
+    (dolist (entry entries)
+      (setq total (+ total (cdr entry))))
+    (concat
+     (format "=== UniEmacs 启动报告 ===\nprofile: %s\n总耗时: %.3fs（已加载 %d 个模块）\n\n"
+             self:profile total (length entries))
+     (format "── 最慢 Top %d ──\n%s\n\n" (length top)
+             (mapconcat #'self--format-timing top "\n"))
+     "── 各模块（加载顺序）──\n"
+     (mapconcat #'self--format-timing entries "\n")
+     "\n\n── 已跳过模块 ──\n"
+     (if self--skipped-modules
+         (mapconcat #'symbol-name self--skipped-modules "\n")
+       "（无）")
+     "\n\n── 失败模块 ──\n"
+     (if self--failed-modules
+         (mapconcat (lambda (entry)
+                      (format "%s: %s" (car entry) (cdr entry)))
+                    self--failed-modules "\n")
+       "（无）"))))
+
+(defun self--show-startup-report-buffer ()
+  "在 `*UniEmacs 启动报告*' buffer 中展示启动报告。"
+  (let ((buf (get-buffer-create "*UniEmacs 启动报告*")))
+    (with-current-buffer buf
+      (fundamental-mode)
+      (erase-buffer)
+      (insert (self--startup-report-text))
+      (goto-char (point-min)))
+    (pop-to-buffer buf)))
+
 (defun self/startup-report ()
-  "在 echo 区打印各模块加载耗时（来自 `self--module-timings'）。"
+  "在 echo 区打印模块总耗时；交互调用时打开完整启动报告 buffer。"
   (interactive)
   (if (null self--module-timings)
       (message "UniEmacs: 尚未记录模块耗时")
-    (let ((entries (reverse self--module-timings))
-          (total 0.0))
-      (dolist (entry entries)
+    (let ((total 0.0))
+      (dolist (entry self--module-timings)
         (setq total (+ total (cdr entry))))
-      (message "UniEmacs 模块耗时（共 %.3fs）：%s"
-               total
-               (mapconcat #'self--format-timing entries ", ")))))
+      (message "UniEmacs 模块总耗时 %.3fs（共 %d 个模块，C-c D r 查看完整报告）"
+               total (length self--module-timings)))
+    (when (called-interactively-p 'any)
+      (self--show-startup-report-buffer))))
 
 ;; ─── 启动优化复位 ────────────────────────────────────────────────
 
@@ -462,6 +569,16 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
 ;; 源码慢于字节码；空闲时逐文件补齐。byte-compile 跑在主线程同步执行、
 ;; 期间阻塞输入，所以间隔取 2 秒：有输入即重置计时，真正避让用户。
 
+(defcustom self:compile-on-idle (not (equal (getenv "UNI_EMACS_NO_COMPILE") "1"))
+  "是否允许空闲时后台补编译 modules/ 的过期 .elc。
+为 nil 时跳过后台编译，避免排障时旧字节码混入；启动前设环境变量
+UNI_EMACS_NO_COMPILE=1 可默认关闭。"
+  :type 'boolean
+  :group 'self)
+
+(defvar self--compile-timer nil
+  "空闲后台补编译的待触发定时器。")
+
 (defun self/lib--el-stale-p (el)
   "EL 对应的 .elc 缺失或旧于源码时返回非 nil。"
   (let ((elc (concat el "c")))
@@ -478,31 +595,38 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
 
 (defun self/compile-modules ()
   "编译 modules/ 下缺失或过期的 .el，编完一个再约下一轮。"
-  (let ((stale '()))
-    (dolist (el (directory-files-recursively
-                 (expand-file-name "modules" self:repo) "\\.el\\'"))
-      (when (self/lib--el-stale-p el)
-        (push el stale)))
-    (setq stale (nreverse stale))
-    (when stale
-      ;; 空闲编译一次只编一个文件，而且当时没加载那个模块的依赖。
-      ;; bytecomp 的警告走 display-warning，会把 *Compile-log* 弹到
-      ;; 用户正在看的窗口上（minimal 档编 self-terminal 时实测如此）。
-      ;; 警告仍写进 *Compile-log*，只是不弹窗。
-      (let ((warning-suppress-types '((bytecomp))))
-        (condition-case err
-            (byte-compile-file (car stale))
-          (error
-           (display-warning
-            'self-lib
-            (format "后台编译 %s 失败：%s"
-                    (car stale) (error-message-string err))))))
-      (run-with-idle-timer 2 nil #'self/compile-modules))))
+  (when self:compile-on-idle
+    (let ((stale '()))
+      (dolist (el (directory-files-recursively
+                   (expand-file-name "modules" self:repo) "\\.el\\'"))
+        (when (self/lib--el-stale-p el)
+          (push el stale)))
+      (setq stale (nreverse stale))
+      (when stale
+        ;; 空闲编译一次只编一个文件，而且当时没加载那个模块的依赖。
+        ;; bytecomp 的警告走 display-warning，会把 *Compile-log* 弹到
+        ;; 用户正在看的窗口上（minimal 档编 self-terminal 时实测如此）。
+        ;; 警告仍写进 *Compile-log*，只是不弹窗。
+        (let ((warning-suppress-types '((bytecomp))))
+          (condition-case err
+              (byte-compile-file (car stale))
+            (error
+             (display-warning
+              'self-lib
+              (format "后台编译 %s 失败：%s"
+                      (car stale) (error-message-string err))))))
+        (setq self--compile-timer
+              (run-with-idle-timer 2 nil #'self/compile-modules))))))
 
 (defun self/lib--schedule-compile ()
-  "启动后若 modules/ 可写，空闲 8 秒后开始后台补编译。"
-  (when (file-writable-p (expand-file-name "modules" self:repo))
-    (run-with-idle-timer 8 nil #'self/compile-modules)))
+  "启动后若允许且 modules/ 可写，空闲 8 秒后开始后台补编译。"
+  (when (timerp self--compile-timer)
+    (cancel-timer self--compile-timer))
+  (setq self--compile-timer nil)
+  (when (and self:compile-on-idle
+             (file-writable-p (expand-file-name "modules" self:repo)))
+    (setq self--compile-timer
+          (run-with-idle-timer 8 nil #'self/compile-modules))))
 
 (add-hook 'emacs-startup-hook #'self/lib--schedule-compile)
 
