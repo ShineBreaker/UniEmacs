@@ -19,8 +19,8 @@
 ;;     corfu（弹窗）+ kind-icon（类型图标）+ corfu-popupinfo（文档窗），
 ;;     cape-file 补路径片段。Basic Completion 仍是 Ctrl+Space。
 ;;
-;; self-completion 已在 Android 平台分支里装过同款栈（那里是触屏点选
-;; 需求）；本模块是桌面的 ide 档自选安装，两份 use-package 因平台/档位
+;; self-touch-completion 已在 portable 档（Android 触屏点选）装过同款栈；
+;; 本模块是桌面的 ide 档自选安装，两份 use-package 因平台/档位
 ;; 互斥不会同时生效，故允许并存而不抽公共模块——抽了反而要在调用处加
 ;; 守卫，违背「档位差异只走 manifest」的约定。
 ;;

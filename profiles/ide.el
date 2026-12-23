@@ -66,35 +66,16 @@
 ;; blame → 键图」排列，全部排在 self-keys-desktop 之后：键位覆写必须
 ;; 最后落地。
 
-(require 'self-session)
-(require 'self-bootstrap)
-(require 'self-windowing)
-(require 'self-keys)
-(require 'self-completion)
-(require 'self-editing)
-(require 'self-theme)
-(require 'self-help-zh)
-(require 'self-terminal)
-(require 'self-org)
-(require 'self-roam)
-(require 'self-agenote)
-(require 'self-prog)
-(require 'self-langs)
-(require 'self-jupyter)
-(require 'self-vcs)
-(require 'self-project)
-(require 'self-modeline)
-(require 'self-tabline)
-(require 'self-glyph)
-(require 'self-dashboard)
-(require 'self-apps)
-(require 'self-superchat)
-(require 'self-daemon)
-(require 'self-discover)
-(require 'self-keys-desktop)
-;; Neomacs 前端专属渲染适配（GNU Emacs 下空转）；与 standard 档同序，
-;; 排在 self-keys-desktop 之后、ide 键图覆写之前。
-(require 'self-neomacs)
+(self/require-all
+ 'self-session 'self-bootstrap 'self-windowing 'self-keys 'self-debug
+ 'self-completion 'self-editing 'self-editing-ext
+ 'self-theme 'self-help-zh 'self-terminal 'self-org 'self-roam
+ 'self-agenote 'self-prog 'self-langs 'self-jupyter 'self-vcs 'self-project
+ 'self-modeline 'self-tabline 'self-glyph 'self-dashboard 'self-apps
+ 'self-superchat 'self-daemon 'self-discover 'self-keys-desktop
+ ;; Neomacs 前端专属渲染适配（GNU Emacs 下空转）；与 standard 档同序，
+ ;; 排在 self-keys-desktop 之后、ide 键图覆写之前。
+ 'self-neomacs)
 
 ;; ─── ide 专属层 ───────────────────────────────────────────────────
 ;;

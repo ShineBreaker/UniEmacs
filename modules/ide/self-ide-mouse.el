@@ -17,7 +17,7 @@
 ;;     C-<mouse-1> 接到 xref-find-definitions-at-mouse；
 ;;   · 鼠标侧键前进/后退：<mouse-8>/<mouse-9>→xref-go-back/forward
 ;;     （self-prog）；
-;;   · Alt+点击加多光标：M-<down-mouse-1>（self-editing）；
+;;   · Alt+点击加多光标：M-<down-mouse-1>（self-editing-ext）；
 ;;   · Tab 点击切换/中键关闭、滚轮切 Tab（self-tabline）；
 ;;   · 右键菜单本地化与「查找与替换/窗口」子菜单（self-help-zh）、
 ;;     context-menu-mode 开启与 pixel-scroll 平滑滚动（self-theme）。

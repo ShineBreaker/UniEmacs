@@ -6,26 +6,20 @@
 ;;; Commentary:
 ;; Profiles: minimal, portable, standard, ide
 ;; Requires: 无（外部命令名常量由 core/self-lib.el 提供，加载顺序天然在前）
-;; Packages: vertico, orderless, marginalia, consult, embark, embark-consult,
-;;           corfu, cape（全部只出现在 Android 平台分支里）
+;; Packages: 无
 ;;
-;; 四档共用的补全基座全部是 Emacs 内建能力：flex 模糊匹配 + 行内幽灵文本
+;; 四档共用的纯内建补全基座：flex 模糊匹配 + 行内幽灵文本
 ;; （completion-preview.el，Emacs 30 起随 Emacs 分发）+ isearch 的 IDE 化
-;; 交互 + aspell 后端 + 回显行降噪。源配置这一整节本来就声明「完全基于
-;; Emacs 30 与 31 原生内置的补全机制，不依赖任何第三方补全框架」，故
-;; minimal 档可整份取用，不受「不得声明任何第三方包」的约束。
-;;
-;; 移动端另有一整套第三方补全栈（vertico / orderless / marginalia /
-;; consult / embark / corfu / cape），那是触屏候选可点选的需求，整块收在
-;; `(when self:android-p …)' 平台分支里——按 AGENTS.md §2，平台差异用
-;; 平台谓词在模块内部守卫，不做成档位裁剪。
+;; 交互 + aspell 后端 + 回显行降噪。minimal 档整份取用即对标 nano。
+;; 移动端的第三方补全栈（vertico / orderless / marginalia / consult /
+;; embark / corfu / cape）在 modules/touch/self-touch-completion.el。
 ;;
 ;; ─── 机制说明 ──────────────────────────────────────────────────────
 ;;
 ;; 1. Minibuffer 模糊匹配。Emacs 31 内置的 `*Completions*' 候选窗口默认
 ;;    随打随滤。桌面开启 flex 模糊匹配并以 basic 前缀匹配兜底——输入 mbl
-;;    即可直接命中 magit-blame；触屏换 orderless（子序列匹配，长中文候选
-;;    里更少误排）。historical 排序让 savehist 记录的高频命令排在前面。
+;;    即可直接命中 magit-blame；触屏的 orderless 由 self-touch-completion
+;;    覆盖（见该文件）；historical 排序让 savehist 的高频命令排在前面。
 ;; 2. 行内幽灵文本（Ghost-Text）。代码编辑区用内置 completion-preview-mode
 ;;    在光标右侧呈现灰色预览；TAB 直接接受，M-n / M-p 循环候选。相比下拉
 ;;    菜单，行内预览更安静、不遮挡上下文。
@@ -42,7 +36,7 @@
 ;;   self/isearch-message-hint-append   advice：回显行末尾追加速查提示
 ;;   self/completion-text-ispell-setup  text-mode 回调：接 aspell 后端
 ;;   self:isearch-hint                  常量：速查提示文本
-;;   self:aspell-available              常量：启动时的 aspell 可用性
+;;   self:aspell-available              变量：ispell 加载时的 aspell 可用性
 ;;
 ;; which-key 的中文化与视觉层不在本文件——那属 self-help-zh。
 
@@ -53,21 +47,12 @@
 (defvar ispell-program-name)   ; 拼写后端可执行文件名
 (defvar ispell-extra-args)    ; aspell 额外参数
 
-;; Android 分支的第三方补全栈入口函数：包全部延迟加载，byte-compile 时
-;; 看不到定义，逐个声明以免误报。
-(declare-function vertico-mode "vertico")
-(declare-function vertico-mouse-mode "vertico")
-(declare-function marginalia-mode "marginalia")
-(declare-function global-corfu-mode "corfu")
-(declare-function cape-file "cape")
-
 ;; ─── Minibuffer 匹配与排序 ──────────────────────────────────────────
 ;;
 ;; flex 模糊匹配负责「mbl → magit-blame」这类跳跃式输入，basic 前缀匹配
-;; 兜底保证任何合法前缀都能命中；触屏换 orderless（子序列匹配，长候选列表
-;; 里误排更少）。completions-sort 用 historical 让常用命令自然浮到顶部。
-;; Platform: android
-(setq completion-styles (if self:android-p '(orderless basic) '(flex basic))
+;; 兜底保证任何合法前缀都能命中；completions-sort 用 historical 让常用命令
+;; 自然浮到顶部。触屏的 orderless 覆盖设置在 self-touch-completion.el。
+(setq completion-styles '(flex basic)
       completions-sort 'historical)
 
 ;; ─── 行内幽灵文本 ───────────────────────────────────────────────────
@@ -169,19 +154,22 @@ isearch 仍处活跃状态时把种子写进搜索串。直接调 `(isearch-forw
 ;; · 动态单词补齐：M-/ （dabbrev-expand）按当前缓冲区已有的词补全长单词。
 ;;   dabbrev-check-all-buffers 设 nil，把扫描范围限制在同模式的缓冲区内，
 ;;   否则 Emacs 会遍历所有后台缓冲并逐个打印进度通知。
-;; · 拼写检查：文本模式下用 Aspell 作 ispell 后端。aspell 是否可用只在加载
-;;   时用 executable-find 探测一次，缓存的是布尔结果而非可执行文件路径——
-;;   不违背「外部命令声明只存名字、不缓存 store 绝对路径」的公约；
-;;   text-mode-hook 每开一个文本缓冲就能直接读结果，不再遍历一遍 exec-path。
+;; · 拼写检查：文本模式下用 Aspell 作 ispell 后端。可用性探测挂在 ispell
+;;   加载之后（with-eval-after-load），启动期不执行外部进程查找，缓存的是
+;;   布尔结果而非可执行文件路径——不违背「外部命令声明只存名字、不缓存
+;;   store 绝对路径」的公约。
 ;; · 补全源：直接复用 Major Mode 与 Eglot 提供的建议；Eglot 补全时 eldoc
 ;;   在 echo area 显示文档，Emacs 31 起的 C-u M-. （xref-find-apropos）
 ;;   能列出并补全当前 workspace 的符号。
 ;;
-;; self:aspell-available 的取值是 defconst：加载时求值一次，之后整个会话
-;; 不再重新探测。若用户中途装了 aspell 需重启 Emacs。
-(defconst self:aspell-available
-  (and (executable-find self:executable-aspell) t)
-  "启动时一次性探测 aspell 是否可用；text-mode 回调直接读此值。")
+;; self:aspell-available 在 ispell 加载后求值一次，之后整个会话不再重新
+;; 探测；若用户中途装了 aspell 需重启 Emacs（或重新加载 ispell）。
+(defvar self:aspell-available nil
+  "ispell 加载时探测的 aspell 可用性；text-mode 回调直接读此值。")
+
+(with-eval-after-load 'ispell
+  (setq self:aspell-available
+        (and (executable-find self:executable-aspell) t)))
 
 (defun self/completion-text-ispell-setup ()
   "text-mode 回调：aspell 作 ispell 后端，并移除缺词表白跑的词表补全 capf。
@@ -216,57 +204,6 @@ isearch 仍处活跃状态时把种子写进搜索串。直接调 `(isearch-forw
         "Cleaning up the recentf list" "removed from the recentf list"))
 
 (add-to-list 'set-message-functions #'inhibit-message)
-
-;; ─── Android 平台分支：第三方补全栈 ──────────────────────────────────
-;;
-;; 触屏没有物理键盘：候选列表要能滚动、要能点选、要点选后不弹系统键盘。
-;; vertico + orderless + marginalia + consult + embark + corfu + cape 这一
-;; 套就是为此组合的，桌面端用上面的内建方案即可，故整块按平台谓词守卫。
-;; Platform: android
-(when self:android-p
-  (use-package vertico
-    :init (vertico-mode)
-          ;; 候选可点选（vertico 自带扩展）：真机 tap 经 touch-screen 翻译
-          ;; 为 mouse-1（候选无 button/follow-link 属性，不会转 mouse-2），
-          ;; 命中候选上的 vertico-mouse-map → RET 语义直接选中
-          (vertico-mouse-mode)
-    :custom (vertico-resize t))
-
-  ;; tap 候选行选中后不唤系统键盘：候选 tap 解析出的命令不在
-  ;; touch-screen-set-point-commands 内，display-keyboard 为 nil 时键盘
-  ;; 逻辑只服务于 set-point 类命令；tap 输入区（mouse-set-point）仍照常
-  ;; 唤键盘输入查询文本。桌面该变量本就为 nil，此设置无影响。
-  (defvar touch-screen-display-keyboard)
-  (add-hook 'minibuffer-setup-hook
-            (lambda () (setq-local touch-screen-display-keyboard nil)))
-
-  (use-package orderless)
-
-  (use-package marginalia
-    :init (marginalia-mode))
-
-  ;; 搜索/导航：consult 接管 xref 展示
-  (use-package consult
-    :custom (xref-show-xrefs-function #'consult-xref)
-            (xref-show-definitions-function #'consult-xref))
-
-  ;; 上下文动作：embark + embark-consult
-  (use-package embark
-    :bind (("C-." . embark-act)))
-
-  (use-package embark-consult
-    :after (embark consult))
-
-  ;; 行内补全：corfu + cape
-  (use-package corfu
-    :init (global-corfu-mode)
-    :custom (corfu-auto t)
-            (corfu-cycle t))
-
-  (use-package cape
-    :after corfu
-    :init
-    (add-to-list 'completion-at-point-functions #'cape-file)))
 
 (provide 'self-completion)
 ;;; self-completion.el ends here

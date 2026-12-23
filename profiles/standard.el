@@ -25,7 +25,7 @@
 ;; 注意新增第三方包须同时在 manifest.scm（Guix 侧）登记。
 ;; 只列第三方包。内建（which-key / winner / editorconfig / eglot /
 ;; flymake / project / context-menu / modus-themes）不登记；
-;; vertico 栈只出现在 self-completion 的 Android 分支，桌面不装；
+;; vertico 栈由 portable 档的 self-touch-completion 与 ide 档补全层加载，本档不装；
 ;; magit-diff 是 magit 包内部 feature，无独立包；
 ;; emacsql-sqlite（CLI 连接器）随 emacsql 包分发，桌面与新版 Android 用内置 sqlite。
 (setq self:profile-packages
@@ -55,11 +55,12 @@
 ;; · self-windowing  窗口路由底层，被 self-vcs / self-project /
 ;;                   self-terminal 反向消费。
 ;; · self-keys       键位机制层底座，必须早于任何用 self/bind 的模块。
+;; · self-debug      纯内建调试工具箱（C-c D），依赖 self-keys。
 ;; · self-theme      主题与菜单中文化，早于按主题面构造的 mode-line /
 ;;                   tabline（self-prog / self-tabline 依赖它）。
 ;; · self-help-zh    which-key 中文层与帮助入口，依赖 self-keys。
-;; · self-terminal   ghostel 终端面板，依赖 self-editing 的
-;;                   `self--buffers-in-mode' 与 self-windowing。
+;; · self-editing / self-editing-ext  纯内建编辑底座与第三方编辑增强；
+;;                   self-terminal 依赖 self-editing 的 `self--buffers-in-mode'。
 ;; · self-org        Org 栈；self-agenote 的 capture 模板挂在它的装配点上。
 ;; · self-agenote    经验卡知识库，必须晚于 self-org。
 ;; · self-prog / self-langs / self-jupyter / self-vcs / self-project  编程栈。
@@ -74,35 +75,16 @@
 ;;                   project / prog / tabline / completion / help-zh，
 ;;                   故排在全部模块之后。
 
-(require 'self-session)
-(require 'self-bootstrap)
-(require 'self-windowing)
-(require 'self-keys)
-(require 'self-completion)
-(require 'self-editing)
-(require 'self-theme)
-(require 'self-help-zh)
-(require 'self-terminal)
-(require 'self-org)
-(require 'self-roam)
-(require 'self-agenote)
-(require 'self-prog)
-(require 'self-langs)
-(require 'self-jupyter)
-(require 'self-vcs)
-(require 'self-project)
-(require 'self-modeline)
-(require 'self-tabline)
-(require 'self-glyph)
-(require 'self-dashboard)
-(require 'self-apps)
-(require 'self-superchat)
-(require 'self-daemon)
-(require 'self-discover)
-(require 'self-keys-desktop)
-;; Neomacs 前端专属渲染适配：GNU Emacs 下整模块空转；键位注册依赖
-;; self-keys，故排在 self-keys-desktop 之后。
-(require 'self-neomacs)
+(self/require-all
+ 'self-session 'self-bootstrap 'self-windowing 'self-keys 'self-debug
+ 'self-completion 'self-editing 'self-editing-ext
+ 'self-theme 'self-help-zh 'self-terminal 'self-org 'self-roam
+ 'self-agenote 'self-prog 'self-langs 'self-jupyter 'self-vcs 'self-project
+ 'self-modeline 'self-tabline 'self-glyph 'self-dashboard 'self-apps
+ 'self-superchat 'self-daemon 'self-discover 'self-keys-desktop
+ ;; Neomacs 前端专属渲染适配：GNU Emacs 下整模块空转；键位注册依赖
+ ;; self-keys，故排在 self-keys-desktop 之后。
+ 'self-neomacs)
 
 (provide 'self-profile-standard)
 ;;; standard.el ends here

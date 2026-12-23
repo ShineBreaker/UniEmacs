@@ -6,24 +6,12 @@
 ;;; Commentary:
 ;; Profiles: minimal, portable, standard, ide
 ;; Requires: self-keys（`self/bind'、`self/declare-binding-group'）、self-lib（`self:var-directory'、路径常量）
-;; Packages: editorconfig, indent-bars, goto-chg, multiple-cursors,
-;;           expand-region, vundo, idle-highlight-mode, tempel
+;; Packages: 无
 ;;
-;; 移植自桌面端配置（literate Emacs 的「编辑与文本」整域；域内的
-;; 「终端集成 ghostel」小节按边界拆去 self-terminal.el）。
-;;
-;; ─── 为什么 minimal 档能整份加载 ────────────────────────────────────
-;;
-;; 本模块刻意把「四档都要的基础编辑习惯」与「桌面端的第三方编辑增强」放进
-;; 同一个文件：基础部分（缩进排版、软换行、覆盖选区、电配对、括号高亮、
-;; DWIM 智能编辑、快速插入、关闭文件重开、C-c e 里指向内建命令的变换）
-;; 全部是内建函数，minimal 档整份取用即对标 nano。
-;;
-;; 第三方包一律走**延迟形态**（`:commands' / `:hook' / `:mode'），minimal 档
-;; 即使没装这些包也不会报错——用户按到某个键那一刻才尝试加载，失败也只是
-;; 那一条键不可用。唯一做不到延迟的是全局 minor mode 类型的包（本文件的
-;; editorconfig 与 diff-hl，后者已归 self-vcs），它们必须在本文件加载时
-;; 就开启，故用 `(when (locate-library …))` 守卫并在注释里写明理由。
+;; 四档共享的纯内建编辑底座：缩进排版、软换行、DWIM 智能编辑、快速插入、
+;; 关闭文件重开与 C-c e 下指向内建命令的文本变换。minimal 档整份取用即
+;; 对标 nano；第三方编辑增强（editorconfig / indent-bars / multiple-cursors /
+;; tempel 等）与其键位在 self-editing-ext.el，不进入 minimal 加载链。
 ;;
 ;; ─── 机制说明 ──────────────────────────────────────────────────────
 ;;
@@ -31,10 +19,9 @@
 ;;   `self/copy-dwim' 与 `self/cut-dwim' 是同一骨架——`interactive'
 ;;   声明可交互调用，`cond' 先问 `use-region-p'（有选区的分支）再走
 ;;   `t'（无选区的兜底），读懂一个就能写下一个。
-;;   `self/rename-dwim' 同样是 `cond' 分流，但条件换成「是否在 Eglot
-;;   管辖下」：`eglot-managed-p' / `buffer-file-name'——骨架可复用，
-;;   分流条件随意图而变。这里对 eglot 保留 `fboundp' 守卫是**允许的**：
-;;   eglot 是第三方懒加载包，本仓库内部函数才禁止加守卫。
+;;   `self/rename-dwim' 先看 `self/rename-symbol-function'（由
+;;   self-editing-ext 注入的选择函数，装 eglot 时返回符号重命名命令），
+;;   否则重命名当前文件——骨架相同，分流条件随意图而变。
 ;;   `self/home-dwim' 则是另一形状：`let' 记住起点，
 ;;   `back-to-indentation' 跳到行首非空白字符，若光标本来就在那儿则退到
 ;;   绝对行首——「按一次换一个目标」的循环跳转，不需要选区判断。
@@ -44,11 +31,6 @@
 ;;   「缓冲区局部变量」的默认值——之后某个 major mode 仍可局部覆盖，
 ;;   互不破坏。全局唯一的变量（如 `scroll-error-top-bottom'）则直接
 ;;   `setq`。
-;;
-;; · 辅助包声明即文档
-;;   「编辑辅助包」里每个 `(use-package … :commands (…))' 列出的命令
-;;   就是懒加载触发点——你在键位表里看到哪个命令，它被按到的那一刻包才
-;;   会加载。想知道某插件提供什么入口，先看它的 `:commands' 列表。
 ;;
 ;; · 文本变换都是具名函数
 ;;   「文本变换与快捷键 (C-c e)」下每个变换（大小写、注释、重新缩进……）
@@ -74,13 +56,9 @@
 (declare-function self/declare-binding-group "self-keys" (key description))
 (declare-function project-root "project" (project))
 
-(declare-function eglot-managed-p "eglot" nil)
-(declare-function eglot-rename "eglot" ())
-
 ;; 跨模块变量就近声明（AGENTS.md §2）。不带初值，只做 special 标记，
 ;; 实际取值由 core/self-lib.el 给出。
 (defvar self:var-directory)
-(defvar self:etc-directory)
 
 ;; ─── 基础缩进与排版规范 ─────────────────────────────────────────
 ;;
@@ -104,18 +82,8 @@
 (setq register-use-preview t)
 (setq show-paren-context-when-offscreen 'child-frame)
 
-;; editorconfig 是全局 minor mode，没有命令入口可挂 `:commands'，所以它是
-;; 本文件唯一做不到纯延迟的第三方包：用 locate-library 守卫——包不存在时
-;; 整段跳过，minimal 档因此不会因缺包报错，只是少了按项目 .editorconfig
-;; 自动对齐的排版。
-(when (locate-library "editorconfig")
-  (require 'editorconfig)
-  ;; 这个 mode 不是 Emacs 30.2 的内建。挂上之后打开文本文件会
-  ;; void-function，错误写进 echo area，把状态栏盖住。
-  (when (fboundp 'delete-trailing-whitespace-mode)
-    (setq editorconfig-trim-whitespaces-mode 'delete-trailing-whitespace-mode))
-  (editorconfig-mode 1))
-
+;; delete-trailing-whitespace-mode 在较旧构建可能缺失，挂 hook 前用
+;; fboundp 守卫，保证跨构建可用。
 (when (fboundp 'delete-trailing-whitespace-mode)
   (add-hook 'text-mode-hook #'delete-trailing-whitespace-mode))
 
@@ -187,21 +155,26 @@
    (t
     (kill-whole-line))))
 
+(defvar self/rename-symbol-function nil
+  "符号重命名选择函数，供 self-editing-ext 注入 eglot 等项目级重命名。
+无参函数，当前上下文可做符号重命名时返回一个交互命令符号，否则返回 nil；
+为 nil 时 `self/rename-dwim' 只做文件重命名。")
+
 (defun self/rename-dwim ()
   "重命名符号或当前文件。
-
-文件处于 Eglot 管辖下时走 LSP 的项目级重命名；否则重命名该文件本身；
-两者都不满足时报错。交互命令：M-x self/rename-dwim，也绑在 <f2>。"
+有 `self/rename-symbol-function' 且其返回命令时走该命令（如 Eglot 的
+项目级重命名）；否则重命名该文件本身；两者都不满足时报错。
+交互命令：M-x self/rename-dwim，也绑在 <f2>。"
   (interactive)
-  (cond
-   ((and (fboundp 'eglot-managed-p)
-         (eglot-managed-p)
-         (fboundp 'eglot-rename))
-    (call-interactively #'eglot-rename))
-   (buffer-file-name
-    (call-interactively #'rename-visited-file))
-   (t
-    (user-error "当前缓冲区不支持重命名"))))
+  (let ((symbol-command (and self/rename-symbol-function
+                             (funcall self/rename-symbol-function))))
+    (cond
+     (symbol-command
+      (call-interactively symbol-command))
+     (buffer-file-name
+      (call-interactively #'rename-visited-file))
+     (t
+      (user-error "当前缓冲区不支持重命名")))))
 
 ;; ─── 行级 DWIM 命令（<backtab> 与 C-c i 之外的行操作）───────────
 ;;
@@ -319,114 +292,8 @@ ARG 非空（前缀参数）时插入相对项目根的路径，无项目时插�
     (setq self--closed-files (delete file self--closed-files))
     (find-file file)))
 
-;; ─── 编辑辅助包（indent-bars, goto-chg, multiple-cursors,
-;;     expand-region, vundo, idle-highlight-mode, tempel）────────
-;;
-;; · indent-bars：基于 Tree-sitter 语法树计算缩进，在代码左侧绘制淡色
-;;   对齐竖线；仅在图形终端启用。
-;; · goto-chg：快速在最近修改过代码的各个位置来回跳转。
-;; · multiple-cursors：多光标编辑。支持多行光标以及标记所有同名匹配项。
-;; · expand-region：语义选区扩展，按词、引号内容、括号表达式逐步扩大或
-;;   收缩选区。
-;; · vundo：可视化撤销树，以图形分支展现全部编辑撤销历史，按回车跳回
-;;   目标历史状态。
-;; · idle-highlight-mode：光标停驻 0.35s 后自动高亮当前符号在文件内的所有
-;;   出现处（对齐 VSCode 的 occurrencesHighlight）。
-;; · tempel：轻量代码模板展开，模板文件统一放在 etc/templates/*.eld，
-;;   前置到补全函数链首优先匹配。
-
-;; Platform: gui
-(defun self--maybe-enable-indent-bars ()
-  "ts-mode hook 回调：仅图形 frame 开 `indent-bars-mode'。
-
-竖线由 stipple（XBM 位图）绘制，终端 frame 没有位图可画；颜色也取自当前
-frame 的主题背景，batch/哑终端 frame 上取不到值，只会退化成无效 face
-spec。此处用运行期的 `display-graphic-p' 而非 core 的 `self:gui-p'
-（后者是加载期求值的 defconst，分屏或新建 frame 后不更新）。
-
-须先于下方 use-package 定义：`:hook' 展开时若目标非 fboundp，
-use-package 会生成一个指向包内文件的 autoload 占位，顺序颠倒会留下重复
-定义警告。"
-  (when (display-graphic-p)
-    (indent-bars-mode 1)))
-
-(use-package indent-bars
-  :defer t
-  :hook ((c-ts-mode c++-ts-mode go-ts-mode java-ts-mode json-ts-mode
-                    python-ts-mode rust-ts-mode typescript-ts-mode tsx-ts-mode
-                    yaml-ts-mode) .
-                    self--maybe-enable-indent-bars)
-  :custom
-  (indent-bars-color-by-depth nil)
-  (indent-bars-pattern ".")
-  (indent-bars-width-frac 0.15)
-  (indent-bars-zigzag nil))
-
-(use-package goto-chg
-  :defer t
-  :commands (goto-last-change goto-last-change-reverse))
-
-(use-package multiple-cursors
-  :defer t
-  :commands (mc/edit-lines
-             mc/mark-next-like-this mc/mark-previous-like-this
-             mc/mark-all-like-this mc/mark-all-like-this-in-defun
-             mc/mark-next-lines mc/mark-previous-lines
-             mc/skip-to-next-like-this mc/create-fake-cursor-at-point))
-
-(use-package expand-region
-  :defer t
-  :commands (er/expand-region er/contract-region))
-
-(use-package vundo
-  :defer t
-  :commands (vundo))
-
-(use-package idle-highlight-mode
-  :defer t
-  :if (locate-library "idle-highlight-mode")
-  :hook (prog-mode . idle-highlight-mode)
-  :custom (idle-highlight-idle-time 0.35))
-
-(use-package tempel
-  :defer t
-  :commands (tempel-expand tempel-complete)
-  :config
-  ;; 模板目录归 `self:etc-directory'（core/self-lib.el 定义），不借道
-  ;; 外部目录隔离包的函数——本配置不依赖它，在 minimal 档
-  ;; 调用会直接报 void-function。放在 :config 里是因为 :init 会即时求值，
-  ;; 那时 tempel 尚未加载，配置根本保存不住。
-  (setq tempel-path
-        (expand-file-name "templates/*.eld" self:etc-directory)))
-
-(defun self/tempel--setup-capf ()
-  "把 tempel-complete 前置到 buffer-local capf 链首。"
-  (setq-local completion-at-point-functions
-              (cons 'tempel-complete
-                    (remq 'tempel-complete completion-at-point-functions))))
-
-(dolist (hook '(prog-mode-hook text-mode-hook))
-  (add-hook hook #'self/tempel--setup-capf))
-
 ;; ─── 文本变换与快捷键（C-c e）───────────────────────────────────
 ;;
-;; 第一组：多光标、跳转与撤销、模板。
-;; · 多光标：`C-c e l`（每行一个光标）、`C-c e n` / `p`（标记下一个/上一个
-;;   匹配）、`C-c e a`（标记全部匹配）、`C-c e s`（跳过下一个匹配，对齐
-;;   VSCode 的 Ctrl+K Ctrl+D）。
-;; · 语义选区：`C-c e x` / `X`。
-;; · 撤销与位置：`C-c e .` / `,`（上一个/下一个修改点）、`C-c e u`（Vundo）。
-
-(self/bind "C-c e l" #'mc/edit-lines "每行一个多光标" "编辑变换")
-(self/bind "C-c e n" #'mc/mark-next-like-this "标记下一个匹配" "编辑变换")
-(self/bind "C-c e p" #'mc/mark-previous-like-this "标记上一个匹配" "编辑变换")
-(self/bind "C-c e a" #'mc/mark-all-like-this "标记全部匹配" "编辑变换")
-(self/bind "C-c e d" #'mc/mark-all-like-this-in-defun "函数内全部匹配" "编辑变换")
-(self/bind "C-c e ." #'goto-last-change "上一处修改" "编辑变换")
-(self/bind "C-c e ," #'goto-last-change-reverse "下一处修改" "编辑变换")
-(self/bind "C-c e u" #'vundo "撤销树" "编辑变换")
-(self/bind "C-c e t" #'tempel-expand "展开模板" "编辑变换")
-
 (defun self/fullwidth-dwim ()
   "有选区时把选区转全角，无选区时转光标处词。
 交互命令：M-x self/fullwidth-dwim，也绑在 C-c e F。"
@@ -443,14 +310,12 @@ use-package 会生成一个指向包内文件的 autoload 占位，顺序颠倒�
       (call-interactively #'halfwidth-region)
     (call-interactively #'halfwidth-word)))
 
-;; 第二组：格式变换、选区扩展与多光标（含 `C-M-<down>' / `C-M-<up>' 的
-;; GUI 键与 `C-c e' 前缀的终端备用键）。
+;; 格式变换、行操作与全半角/大小写变换（纯内建命令）。
 ;; · 格式变换：`C-c e q`（取消段落填充）、`C-c e r` / `R`（单文件/多文件
 ;;   正则替换预览，单文件替换可由 `C-S-h` 直达）、`C-c e F` / `f`
 ;;   （全半角转换）、`C-c e U` / `L` / `C`（大小写变换）。
-;; · 选区与行操作：`C-c e k`（删除整行）、`C-c e D`（复制当前行/选区，
+;; · 行操作：`C-c e k`（删除整行）、`C-c e D`（复制当前行/选区，
 ;;   `C-S-d' 的终端备用键）、`<backtab>'（反向缩进，见上方行级 DWIM）。
-;; · GUI 下另可用 `M-S-<right>' / `M-S-<left>' 扩展/收缩选区。
 
 (self/bind "C-c e q" #'unfill-paragraph "取消段落填充" "编辑变换")
 (self/bind "C-c e r" #'replace-regexp-as-diff "正则替换预览" "编辑变换")
@@ -463,28 +328,6 @@ use-package 会生成一个指向包内文件的 autoload 占位，顺序颠倒�
 (self/bind "C-c e C" #'capitalize-dwim "首字母大写" "编辑变换")
 (self/bind "C-c e k" #'kill-whole-line "删除整行" "编辑变换")
 (self/bind "C-c e D" #'duplicate-dwim "复制当前行/选区" "编辑变换")
-(self/bind "C-c e x" #'er/expand-region "扩展选区" "编辑变换")
-(self/bind "C-c e X" #'er/contract-region "收缩选区" "编辑变换")
-(self/bind "M-S-<right>" #'er/expand-region "扩展选区" "编辑变换")
-(self/bind "M-S-<left>" #'er/contract-region "收缩选区" "编辑变换")
-(self/bind "C-c e s" #'mc/skip-to-next-like-this "跳过下一个匹配" "编辑变换")
-(self/bind "C-M-<down>" #'mc/mark-next-lines "下方行加光标" "编辑变换")
-(self/bind "C-M-<up>" #'mc/mark-previous-lines "上方行加光标" "编辑变换")
-(self/bind "C-c e <down>" #'mc/mark-next-lines "下方行加光标" "编辑变换")
-(self/bind "C-c e <up>" #'mc/mark-previous-lines "上方行加光标" "编辑变换")
-
-(defun self/mc-add-cursor-on-click (event)
-  "在 EVENT 点击处追加一个 fake cursor（对齐 VSCode Alt+Click）。
-
-`mc/create-fake-cursor-at-point' 只创建 overlay，下一条命令才随真实光标
-同步执行，因此可连续多次点击铺出多个光标。
-交互命令：以 \"e\" 接收鼠标事件，绑在 M-<down-mouse-1>。"
-  (interactive "e")
-  (require 'multiple-cursors)
-  (mouse-set-point event)
-  (mc/create-fake-cursor-at-point))
-
-(self/bind "M-<down-mouse-1>" #'self/mc-add-cursor-on-click "点击加光标" "编辑变换")
 
 ;; ─── 通用 buffer 查询 ────────────────────────────────────────────
 ;;

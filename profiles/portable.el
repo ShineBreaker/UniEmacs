@@ -13,7 +13,7 @@
 ;; （self-agenote）与桌面键位表（self-keys-desktop）都不在本档加载。
 ;;
 ;; 平台差异（`self:android-p'）由各模块内部守卫承担，不在这里做——例如
-;; self-completion 的第三方补全栈、self-org 的操作面板与议程提醒、
+;; self-touch-completion 的第三方补全栈、self-org 的操作面板与议程提醒、
 ;; self-dashboard 的窄屏视觉层，都是模块内 `(when self:android-p …)'。
 
 ;;; Code:
@@ -51,9 +51,12 @@
 ;; · self-bootstrap   首次启动后台补全字体（Android 落应用 fonts/），
 ;;                     只依赖 self-lib 与 self-package。
 ;; · self-keys        键位机制层底座，必须早于任何用 self/bind 的模块。
+;; · self-debug       纯内建调试工具箱（C-c D），依赖 self-keys。
 ;; · self-theme       主题与菜单中文化，早于按主题面构造视觉的 UI 模块。
-;; · self-editing     依赖 self-keys 与 self-lib 路径常量。
-;; · self-completion  minibuffer / isearch / 行内补全。
+;; · self-editing     依赖 self-keys 与 self-lib 路径常量；第三方编辑增强
+;;                    与键位由紧随其后的 self-editing-ext 承接。
+;; · self-completion  纯内建 minibuffer / isearch / 行内补全；Android
+;;                     第三方补全栈由 self-touch-completion 承接。
 ;; · self-ui-touch    触屏 mode-line 按钮与配色；内部有大量
 ;;                     self/mode-line--button 的加载期求值。
 ;; · self-touch       触屏键盘、选择面板、expreg 钮表——同样在加载期就调用
@@ -69,23 +72,12 @@
 ;; · self-reading     触屏阅读器（nov），依赖 self-ui-touch。
 ;; · self-misc        性能面板与状态页，依赖 self-dashboard 与 self-org。
 
-(require 'self-glyph)
-(require 'self-session)
-(require 'self-bootstrap)
-(require 'self-keys)
-(require 'self-theme)
-(require 'self-editing)
-(require 'self-completion)
-(require 'self-ui-touch)
-(require 'self-touch)
-(require 'self-help-zh)
-(require 'self-org)
-(require 'self-roam)
-(require 'self-markdown)
-(require 'self-dashboard)
-(require 'self-bar)
-(require 'self-reading)
-(require 'self-misc)
+(self/require-all
+ 'self-glyph 'self-session 'self-bootstrap 'self-keys 'self-debug
+ 'self-theme 'self-editing 'self-editing-ext
+ 'self-completion 'self-touch-completion
+ 'self-ui-touch 'self-touch 'self-help-zh 'self-org 'self-roam
+ 'self-markdown 'self-dashboard 'self-bar 'self-reading 'self-misc)
 
 (provide 'self-profile-portable)
 ;;; portable.el ends here

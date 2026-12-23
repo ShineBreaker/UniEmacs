@@ -62,7 +62,7 @@
 (declare-function self/code-move-line-down "self-editing")
 (declare-function self/open-line-below "self-editing")
 (declare-function self/rename-dwim "self-editing")
-(declare-function self/mc-add-cursor-on-click "self-editing" (event))
+(declare-function self/mc-add-cursor-on-click "self-editing-ext" (event))
 (declare-function self/tabs-next "self-tabline")
 (declare-function self/tabs-previous "self-tabline")
 (declare-function self/workspace-symbol "self-prog")
