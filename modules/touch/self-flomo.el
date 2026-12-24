@@ -160,6 +160,17 @@
 (defvar self/flomo--resize-timer nil
   "窗口尺寸变化后的防抖重绘 timer。")
 
+(defvar touch-screen-display-keyboard)
+(defvar touch-screen-keyboard-function)
+(defvar touch-screen-enable-hscroll)
+
+(defun self/flomo--in-composer-p ()
+  "当前光标是否位于闪念输入区内（供 `touch-screen-keyboard-function' 判断）。"
+  (and (markerp self/flomo--input-start)
+       (markerp self/flomo--input-end)
+       (<= (marker-position self/flomo--input-start) (point))
+       (<= (point) (marker-position self/flomo--input-end))))
+
 (define-derived-mode self/flomo-mode fundamental-mode "Flomo"
   "Flomo 速记首屏模式：现代移动端卡片布局、保护只读外壳与可编辑输入区。"
   (display-line-numbers-mode -1)
@@ -169,12 +180,18 @@
   (let ((dt (make-display-table)))
     (set-display-table-slot dt 'truncation ?\s)
     (setq-local buffer-display-table dt))
+  ;; 触屏防误触与防意外弹键盘：
+  ;; 1. 仅点进输入区时才弹系统软键盘（外围滚动/点按按钮绝不乱弹键盘）；
+  ;; 2. 首屏专为竖屏定宽设计，关闭横向滑动避免斜向翻页把页面拖偏。
   (setq-local truncate-lines t
               word-wrap t
               line-spacing 0.22
               cursor-type '(bar . 2)
               left-margin-width 2
               right-margin-width 2
+              touch-screen-display-keyboard nil
+              touch-screen-keyboard-function #'self/flomo--in-composer-p
+              touch-screen-enable-hscroll nil
               buffer-read-only nil)
   (self/flomo--apply-window-margins))
 
@@ -203,10 +220,13 @@
   (propertize " " 'display `(space :align-to ,(max 1 col))))
 
 (defun self/flomo--tap-map (command)
-  "构造支持鼠标与触屏点击的稀疏 keymap，点按触发 COMMAND。"
+  "构造支持鼠标与触屏点按的稀疏 keymap，抬手确认点按才触发 COMMAND。
+严禁绑定 `touchscreen-begin'：按下即触发会绕过 `touch-screen-translate-touch'
+的手势识别，导致手指在卡片/按钮上滑动翻页时瞬间误触；只绑 `mouse-1'/`mouse-2'
+即可让滑动走原生滚动、原地抬手才合成点击。"
   (let ((map (make-sparse-keymap)))
     (define-key map [mouse-1] command)
-    (define-key map [touchscreen-begin] command)
+    (define-key map [mouse-2] command)
     (define-key map (kbd "RET") command)
     map))
 
@@ -523,8 +543,9 @@
     (insert "\n")))
 
 (defun self/flomo--render-memo-card (memo width)
-  "渲染单张 Flomo 风格速记卡片：翡翠左侧标 + 时间戳 + 标题 + 正文摘要。"
-  ;; 顶部纸边 + 引导提示行 + 左侧 1 列内边距让输入区不贴卡边
+  "渲染单张 Flomo 风格速记卡片：翡翠左侧标 + 时间戳 + 标题 + 正文摘要。
+仅在卡片标题与右上角「打开 ›」挂点按 keymap，正文摘要与上下留白保留为
+纯滚动安全区，进一步避免翻页停手时误开卡片。"
   (let* ((stripe (propertize "▎ " 'face 'self/flomo-card-stripe-face))
          (target-line (plist-get memo :line))
          (time (self/flomo--short-time (plist-get memo :time)))
@@ -533,24 +554,35 @@
          (max-w (max 18 (- width 4)))
          (cmd (lambda () (interactive) (self/flomo-open-memo target-line)))
          (map (self/flomo--tap-map cmd))
-         (start (point)))
+         (open-lbl (format "打开 %s" (self/glyph "\uF105" "›")))
+         (open-col (max 14 (- width (+ (string-width open-lbl) 2))))
+         (meta-str (format "%s %s" (self/glyph "\uF017" "·")
+                           (if (string-empty-p time) "刚刚" time))))
     (insert (propertize "\n" 'face '(:inherit self/flomo-card-face :height 0.24)))
     (insert stripe
-            (propertize (format "%s %s\n" (self/glyph "\uF017" "·")
-                                (if (string-empty-p time) "刚刚" time))
-                        'face 'self/flomo-card-meta-face))
+            (propertize meta-str 'face 'self/flomo-card-meta-face)
+            (propertize " "
+                        'face 'self/flomo-card-meta-face
+                        'display `(space :align-to ,open-col))
+            (propertize (concat open-lbl "\n")
+                        'face `(:inherit self/flomo-card-meta-face
+                                :foreground ,(self/flomo--color :link))
+                        'mouse-face 'highlight
+                        'keymap map
+                        'help-echo "点击打开该条闪念"
+                        'pointer 'hand))
     (insert stripe
             (propertize (concat (truncate-string-to-width title max-w nil nil "…") "\n")
-                        'face 'self/flomo-card-face))
+                        'face 'self/flomo-card-face
+                        'mouse-face 'highlight
+                        'keymap map
+                        'help-echo "点击打开该条闪念"
+                        'pointer 'hand))
     (when (and preview (not (string-empty-p preview)))
       (insert stripe
               (propertize (concat (truncate-string-to-width preview max-w nil nil "…") "\n")
                           'face 'self/flomo-card-body-face)))
     (insert (propertize "\n" 'face '(:inherit self/flomo-card-face :height 0.24)))
-    (add-text-properties start (point)
-                         (list 'keymap map
-                               'help-echo "点击打开收件箱对应闪念"
-                               'pointer 'hand))
     (self/flomo--spacer 0.35)))
 
 (defun self/flomo--render-memos (memos width)

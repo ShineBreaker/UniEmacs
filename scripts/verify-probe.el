@@ -72,7 +72,14 @@
                                "收件" "双链" "议程"
                                "命令" "文稿" "阅读"))
                 (unless (string-match-p (regexp-quote label) text)
-                  (error "Flomo 首屏缺少入口: %s" label))))))
+                  (error "Flomo 首屏缺少入口: %s" label))))
+            ;; 翻页防误触门禁：按钮/卡片 keymap 不得直接绑定 touchscreen-begin
+            (let ((pos (point-min)))
+              (while (< pos (point-max))
+                (let ((km (get-text-property pos 'keymap)))
+                  (when (and (keymapp km) (lookup-key km [touchscreen-begin]))
+                    (error "Flomo 首屏 %d 处误绑 touchscreen-begin（会破坏触屏翻页）" pos)))
+                (setq pos (or (next-single-property-change pos 'keymap) (point-max)))))))
 
         ;; Flomo 纯文本写入 / 读回：不触发 org，最新条目排首位
         (let* ((file (make-temp-file "self-probe-inbox" nil ".org"))

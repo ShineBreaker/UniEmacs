@@ -81,8 +81,10 @@ vertico-mouse / marginalia，切 completion-styles 为 orderless basic，
 
 (define-derived-mode self/mobile-palette-mode special-mode "命令面板"
   "触屏命令面板模式：点按按钮执行常用命令。")
+;; 触屏点击由 `touch-screen-translate-touch' 在抬手后合成为 mouse-1/mouse-2；
+;; 不绑 `touchscreen-begin'，避免列表内滑动翻页时按下即误触。
 (define-key self/mobile-palette-mode-map [mouse-1] #'widget-button-click)
-(define-key self/mobile-palette-mode-map [touchscreen-begin] #'widget-button-click)
+(define-key self/mobile-palette-mode-map [mouse-2] #'widget-button-click)
 
 (defconst self/mobile-palette--commands
   '(("返回速记首屏" . self/flomo-home-buffer)

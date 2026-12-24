@@ -201,8 +201,9 @@ outline 模式切换子节点。"
 
 (defvar self/touch-confirm-mode-map
   (let ((map (make-sparse-keymap)))
+    ;; 不绑 `touchscreen-begin'：滑动翻页由 touch-screen.el 识别，原地抬手才合成点击。
     (define-key map [mouse-1] #'widget-button-click)
-    (define-key map [touchscreen-begin] #'widget-button-click)
+    (define-key map [mouse-2] #'widget-button-click)
     map))
 
 (define-derived-mode self/touch-confirm-mode special-mode "确认"
