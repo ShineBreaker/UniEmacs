@@ -96,6 +96,10 @@
   "最近笔记标题行 face。" :group 'self)
 (defface self/flomo-note-date-face '((t :height 0.76))
   "最近笔记右侧日期 face。" :group 'self)
+(defface self/flomo-tag-face '((t :height 0.76 :weight medium))
+  "Flomo #标签 胶囊 face。" :group 'self)
+(defface self/flomo-tag-active-face '((t :height 0.76 :weight bold))
+  "当前选中筛选的 #标签 胶囊 face。" :group 'self)
 
 (defun self/flomo--dark-p ()
   "当前是否为深色主题。"
@@ -109,42 +113,56 @@
                self/flomo--palette-light)
              key))
 
-(defun self/flomo--apply-faces (&rest _)
-  "把当前主题的设计令牌同步到全部 Flomo face。"
-  (let ((card (self/flomo--color :card-bg))
-        (input (self/flomo--color :input-bg))
-        (pill (self/flomo--color :pill-bg))
-        (accent (self/flomo--color :accent))
-        (accent-fg (self/flomo--color :accent-fg))
-        (strong (self/flomo--color :fg-strong))
-        (fg (self/flomo--color :fg))
-        (muted (self/flomo--color :fg-muted)))
-    (set-face-attribute 'self/flomo-brand-face nil :foreground accent)
-    (set-face-attribute 'self/flomo-title-face nil :foreground strong)
-    (set-face-attribute 'self/flomo-subtitle-face nil :foreground muted)
-    (set-face-attribute 'self/flomo-kicker-face nil :foreground (self/flomo--color :kicker))
-    (set-face-attribute 'self/flomo-link-face nil :foreground (self/flomo--color :link))
-    (set-face-attribute 'self/flomo-composer-face nil :background input :foreground strong)
-    (set-face-attribute 'self/flomo-composer-hint-face nil :background input :foreground muted)
-    (set-face-attribute 'self/flomo-cta-face nil
-                        :background accent :foreground accent-fg
-                        :box `(:line-width (8 . 4) :color ,accent))
-    (set-face-attribute 'self/flomo-pill-face nil
-                        :background pill :foreground fg
-                        :box `(:line-width (6 . 4) :color ,pill))
-    (set-face-attribute 'self/flomo-icon-pill-face nil
-                        :background pill :foreground muted
-                        :box `(:line-width (5 . 3) :color ,pill))
-    (set-face-attribute 'self/flomo-tile-face nil
-                        :background card :foreground strong
-                        :box `(:line-width (6 . 5) :color ,card))
-    (set-face-attribute 'self/flomo-card-face nil :background card :foreground strong)
-    (set-face-attribute 'self/flomo-card-meta-face nil :background card :foreground muted)
-    (set-face-attribute 'self/flomo-card-body-face nil :background card :foreground fg)
-    (set-face-attribute 'self/flomo-card-stripe-face nil
-                        :background card :foreground (self/flomo--color :stripe))
-    (set-face-attribute 'self/flomo-note-face nil :foreground strong)
-    (set-face-attribute 'self/flomo-note-date-face nil :foreground muted)))
+(defvar self/flomo--applied-mode nil
+  "上次同步 Flomo face 时的深浅色模式（`dark' 或 `light'）。
+同一主题下重复渲染首屏时跳过 19 次 `set-face-attribute'。")
+
+(defun self/flomo--apply-faces (&optional force)
+  "把当前主题的设计令牌同步到全部 Flomo face。
+FORCE 非 nil 或深浅色模式变化时才重设 face。"
+  (let ((mode (if (self/flomo--dark-p) 'dark 'light)))
+    (when (or force (not (eq mode self/flomo--applied-mode)))
+      (setq self/flomo--applied-mode mode)
+      (let ((card (self/flomo--color :card-bg))
+            (input (self/flomo--color :input-bg))
+            (pill (self/flomo--color :pill-bg))
+            (accent (self/flomo--color :accent))
+            (accent-fg (self/flomo--color :accent-fg))
+            (strong (self/flomo--color :fg-strong))
+            (fg (self/flomo--color :fg))
+            (muted (self/flomo--color :fg-muted)))
+        (set-face-attribute 'self/flomo-brand-face nil :foreground accent)
+        (set-face-attribute 'self/flomo-title-face nil :foreground strong)
+        (set-face-attribute 'self/flomo-subtitle-face nil :foreground muted)
+        (set-face-attribute 'self/flomo-kicker-face nil :foreground (self/flomo--color :kicker))
+        (set-face-attribute 'self/flomo-link-face nil :foreground (self/flomo--color :link))
+        (set-face-attribute 'self/flomo-composer-face nil :background input :foreground strong)
+        (set-face-attribute 'self/flomo-composer-hint-face nil :background input :foreground muted)
+        (set-face-attribute 'self/flomo-cta-face nil
+                            :background accent :foreground accent-fg
+                            :box `(:line-width (8 . 4) :color ,accent))
+        (set-face-attribute 'self/flomo-pill-face nil
+                            :background pill :foreground fg
+                            :box `(:line-width (6 . 4) :color ,pill))
+        (set-face-attribute 'self/flomo-icon-pill-face nil
+                            :background pill :foreground muted
+                            :box `(:line-width (5 . 3) :color ,pill))
+        (set-face-attribute 'self/flomo-tile-face nil
+                            :background card :foreground strong
+                            :box `(:line-width (6 . 5) :color ,card))
+        (set-face-attribute 'self/flomo-card-face nil :background card :foreground strong)
+        (set-face-attribute 'self/flomo-card-meta-face nil :background card :foreground muted)
+        (set-face-attribute 'self/flomo-card-body-face nil :background card :foreground fg)
+        (set-face-attribute 'self/flomo-card-stripe-face nil
+                            :background card :foreground (self/flomo--color :stripe))
+        (set-face-attribute 'self/flomo-note-face nil :foreground strong)
+        (set-face-attribute 'self/flomo-note-date-face nil :foreground muted)
+        (set-face-attribute 'self/flomo-tag-face nil
+                            :background pill :foreground (self/flomo--color :link)
+                            :box `(:line-width (4 . 2) :color ,pill))
+        (set-face-attribute 'self/flomo-tag-active-face nil
+                            :background accent :foreground accent-fg
+                            :box `(:line-width (4 . 2) :color ,accent))))))
 
 ;; ─── 首屏模式、窗口留白与输入区状态 ─────────────────────────────────
 
@@ -156,6 +174,13 @@
   "为输入区持续着色纸面背景的 overlay。")
 (defvar-local self/flomo--last-width nil
   "上次渲染时的窗口列宽，用于避开无关重绘。")
+(defvar-local self/flomo--active-tag nil
+  "当前选中的 #标签 筛选条件；nil 表示显示全部闪念。")
+(defvar self/flomo--memo-cache nil
+  "收件箱纯文本解析缓存：(FILE MTIME SIZE . ALL-MEMOS)。
+文件未变更时重绘首屏、切换标签筛选或窗口缩放直接复用，零磁盘重读。")
+(defvar self/flomo--note-title-cache (make-hash-table :test #'equal)
+  "笔记标题缓存：FILE → (MTIME SIZE . TITLE)，文件未改动时零磁盘读。")
 (defvar self/flomo--resize-timer nil
   "窗口尺寸变化后的防抖重绘 timer。")
 
@@ -222,16 +247,28 @@
   "生成右对齐到确定整数列 COL 的空白占位串（buffer 正文下跨前端稳定）。"
   (propertize " " 'display `(space :align-to ,(max 1 col))))
 
-(defun self/flomo--tap-map (command)
-  "构造支持鼠标与触屏点按的稀疏 keymap，抬手确认点按才触发 COMMAND。
+(defun self/flomo--dispatch-tap (&optional event)
+  "统一分发 Flomo 可点击元素的点按动作（全页共用一份 keymap，零逐项分配）。"
+  (interactive (list last-input-event))
+  (let* ((pos (if (mouse-event-p event)
+                  (posn-point (event-start event))
+                (point)))
+         (action (and (number-or-marker-p pos)
+                      (get-text-property pos 'self/flomo-action))))
+    (cond
+     ((commandp action) (call-interactively action))
+     ((functionp action) (funcall action)))))
+
+(defconst self/flomo--shared-tap-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [mouse-1] #'self/flomo--dispatch-tap)
+    (define-key map [mouse-2] #'self/flomo--dispatch-tap)
+    (define-key map (kbd "RET") #'self/flomo--dispatch-tap)
+    map)
+  "Flomo 全部按钮/磁贴/卡片共用的点按 keymap。
 严禁绑定 `touchscreen-begin'：按下即触发会绕过 `touch-screen-translate-touch'
 的手势识别，导致手指在卡片/按钮上滑动翻页时瞬间误触；只绑 `mouse-1'/`mouse-2'
-即可让滑动走原生滚动、原地抬手才合成点击。"
-  (let ((map (make-sparse-keymap)))
-    (define-key map [mouse-1] command)
-    (define-key map [mouse-2] command)
-    (define-key map (kbd "RET") command)
-    map))
+即可让滑动走原生滚动、原地抬手才合成点击。")
 
 (defun self/flomo--pill (text face command help)
   "构造带 FACE 样式的可点击胶囊文本串。"
@@ -239,7 +276,8 @@
               'face face
               'mouse-face 'highlight
               'help-echo help
-              'keymap (self/flomo--tap-map command)
+              'keymap self/flomo--shared-tap-map
+              'self/flomo-action command
               'pointer 'hand))
 
 (defun self/flomo--greeting ()
@@ -298,36 +336,100 @@
            (t (setq preview text)))))
       preview)))
 
-(defun self/flomo--recent-memos (&optional n)
+(defun self/flomo--extract-tags (text)
+  "从 TEXT 提取去重后的 #标签 列表（如 `#灵感'、`#读书/笔记'）。
+要求 `#' 位于行首、空白或左括号之后（排除 URL 中的 `#frag'），并剥除
+尾部中英文标点，同时保护全局 match-data 不被破坏。"
+  (save-match-data
+    (let ((pos 0)
+          (tags nil))
+      (while (string-match
+              "\\(?:^\\|[ \t\n\r(\\[（【]\\)#\\([^ \t\n\r#,，。！？；：]+\\)"
+              text pos)
+        (let ((raw (string-trim-right
+                    (match-string 1 text)
+                    "[].,;:!?)}）」』\"'”’]+")))
+          (unless (string-empty-p raw)
+            (let ((tag (concat "#" raw)))
+              (unless (member tag tags)
+                (push tag tags)))))
+        (setq pos (match-end 1)))
+      (nreverse tags))))
+
+(defun self/flomo--parse-inbox-all ()
+  "读取并解析 `self:org-inbox-file' 全部 `* ' 速记（最新在前），带 mtime/size 缓存。
+纯文本扫描，绝不加载 org-mode。"
+  (when (file-exists-p self:org-inbox-file)
+    (let* ((attrs (file-attributes self:org-inbox-file))
+           (sig (list self:org-inbox-file
+                      (file-attribute-modification-time attrs)
+                      (file-attribute-size attrs))))
+      (if (equal sig (car-safe self/flomo--memo-cache))
+          (cdr self/flomo--memo-cache)
+        (let ((entries nil)
+              (line 0))
+          (with-temp-buffer
+            (insert-file-contents self:org-inbox-file)
+            (goto-char (point-min))
+            (while (not (eobp))
+              (setq line (1+ line))
+              (let ((text (buffer-substring-no-properties
+                           (line-beginning-position) (line-end-position))))
+                (when (string-match "^\\* \\(?:\\[\\([^]]+\\)\\] \\)?\\(.*\\)$" text)
+                  (let* ((time (match-string 1 text))
+                         (title (or (match-string 2 text) ""))
+                         (preview (self/flomo--extract-preview))
+                         (tags (self/flomo--extract-tags
+                                (concat title " " (or preview "")))))
+                    (push (list :title title
+                                :time time
+                                :preview preview
+                                :tags tags
+                                :line line)
+                          entries))))
+              (forward-line 1)))
+          (setq self/flomo--memo-cache (cons sig entries))
+          entries)))))
+
+(defun self/flomo--recent-memos (&optional n tag)
   "读 `self:org-inbox-file' 末尾最近 N 条 `* ' 速记，**最新在前**返回（默认 5）。
-每条为 plist：:title 标题、:time 时间戳、:preview 正文摘要、:line 行号。
-纯文本扫描，不加载 org-mode。"
+TAG 非 nil 时仅返回包含该 #标签 的条目。纯文本扫描，不加载 org-mode。"
   (let ((limit (or n 5))
-        (entries nil)
-        (line 0))
-    (when (file-exists-p self:org-inbox-file)
-      (with-temp-buffer
-        (insert-file-contents self:org-inbox-file)
-        (goto-char (point-min))
-        (while (not (eobp))
-          (setq line (1+ line))
-          (let ((text (buffer-substring-no-properties
-                       (line-beginning-position) (line-end-position))))
-            (when (string-match "^\\* \\(?:\\[\\([^]]+\\)\\] \\)?\\(.*\\)$" text)
-              (push (list :title (or (match-string 2 text) "")
-                          :time (match-string 1 text)
-                          :preview (self/flomo--extract-preview)
-                          :line line)
-                    entries)))
-          (forward-line 1))))
-    ;; entries 已是最新在表头；顺次取前 limit 条保持最新在前。
-    (let ((out nil)
-          (i 0))
-      (while (and entries (< i limit))
-        (push (car entries) out)
-        (setq entries (cdr entries)
+        (entries (self/flomo--parse-inbox-all))
+        (out nil)
+        (i 0))
+    (while (and entries (< i limit))
+      (let ((item (car entries)))
+        (when (or (null tag) (member tag (plist-get item :tags)))
+          (push item out)
+          (setq i (1+ i))))
+      (setq entries (cdr entries)))
+    (nreverse out)))
+
+(defun self/flomo--collect-tags (entries &optional limit)
+  "从最近 ENTRIES 中收集高频 #标签（最多 LIMIT 个，默认 6）。"
+  (let ((counts nil))
+    (dolist (memo entries)
+      (dolist (tag (plist-get memo :tags))
+        (let ((cell (assoc tag counts)))
+          (if cell
+              (setcdr cell (1+ (cdr cell)))
+            (push (cons tag 1) counts)))))
+    (let ((sorted (sort counts (lambda (a b) (> (cdr a) (cdr b)))))
+          (out nil)
+          (i 0)
+          (cap (or limit 6)))
+      (while (and sorted (< i cap))
+        (push (car (car sorted)) out)
+        (setq sorted (cdr sorted)
               i (1+ i)))
       (nreverse out))))
+
+(defun self/flomo--toggle-tag-filter (tag)
+  "切换 Flomo 首屏的 #标签 筛选条件 TAG 并保留草稿重绘。"
+  (setq self/flomo--active-tag
+        (if (equal self/flomo--active-tag tag) nil tag))
+  (self/flomo--render t))
 
 (defun self/flomo--short-time (stamp)
   "把 `2026-12-24 Thu 11:20' 精简为优雅的 `12-24 11:20'。"
@@ -337,9 +439,8 @@
     (format "%s %s" (match-string 1 stamp) (match-string 2 stamp)))
    (t stamp)))
 
-(defun self/flomo--note-title (file)
-  "笔记 FILE 的显示标题：优先 #+title:，否则首个非空正文行，最后回退文件名。
-只读前 4KB，避免大文件开销。"
+(defun self/flomo--note-title-read (file)
+  "从 FILE 前 4KB 读取显示标题（优先 #+title:，次选首行，回退文件名）。"
   (or (ignore-errors
         (with-temp-buffer
           (insert-file-contents file nil 0 4096)
@@ -361,8 +462,24 @@
             (or title line))))
       (file-name-nondirectory file)))
 
-(defun self/flomo--recent-notes (&optional n)
-  "最近修改的 N 篇 roam 笔记路径（默认 4），一次 stat 排序、零 SQLite。"
+(defun self/flomo--note-title (file &optional attrs)
+  "笔记 FILE 的显示标题，按 (mtime, size) 缓存避免重复 4KB 读盘。
+ATTRS 可选传入已 stat 的 `file-attributes' 省去二次 stat。"
+  (let* ((attrs (or attrs (file-attributes file)))
+         (mtime (and attrs (file-attribute-modification-time attrs)))
+         (size (and attrs (file-attribute-size attrs)))
+         (cached (gethash file self/flomo--note-title-cache)))
+    (if (and attrs cached
+             (equal mtime (nth 0 cached))
+             (eql size (nth 1 cached)))
+        (nth 2 cached)
+      (let ((title (self/flomo--note-title-read file)))
+        (when attrs
+          (puthash file (list mtime size title) self/flomo--note-title-cache))
+        title))))
+
+(defun self/flomo--recent-note-items (&optional n)
+  "最近修改的 N 篇 roam 笔记 (FILE . ATTRS) 列表（默认 4），一次 stat 排序。"
   (when (file-directory-p self:org-roam-directory)
     (let ((limit (or n 4))
           (entries (sort (directory-files-and-attributes
@@ -374,18 +491,25 @@
           (out nil)
           (i 0))
       (while (and entries (< i limit))
-        (push (car (car entries)) out)
+        (push (car entries) out)
         (setq entries (cdr entries)
               i (1+ i)))
       (nreverse out))))
 
-(defun self/flomo--note-date-label (file)
-  "返回 FILE 修改时间的简短中文日期（今天 / 昨天 / MM-DD）。"
-  (let* ((mtime (file-attribute-modification-time (file-attributes file)))
+(defun self/flomo--recent-notes (&optional n)
+  "最近修改的 N 篇 roam 笔记路径（默认 4），一次 stat 排序、零 SQLite。"
+  (mapcar #'car (self/flomo--recent-note-items n)))
+
+(defun self/flomo--note-date-label (file &optional attrs today yesterday)
+  "返回 FILE 修改时间的简短中文日期（今天 / 昨天 / MM-DD）。
+可选传入已 stat 的 ATTRS 以及 TODAY / YESTERDAY 避免循环内重复计算。"
+  (let* ((attrs (or attrs (file-attributes file)))
+         (mtime (and attrs (file-attribute-modification-time attrs)))
          (day (and mtime (format-time-string "%Y-%m-%d" mtime)))
-         (today (format-time-string "%Y-%m-%d"))
-         (yesterday (format-time-string
-                     "%Y-%m-%d" (time-subtract (current-time) (days-to-time 1)))))
+         (today (or today (format-time-string "%Y-%m-%d")))
+         (yesterday (or yesterday
+                        (format-time-string
+                         "%Y-%m-%d" (time-subtract (current-time) (days-to-time 1))))))
     (cond ((null day) "")
           ((equal day today) "今天")
           ((equal day yesterday) "昨天")
@@ -511,7 +635,8 @@
     (propertize text
                 'mouse-face 'highlight
                 'help-echo help
-                'keymap (self/flomo--tap-map cmd)
+                'keymap self/flomo--shared-tap-map
+                'self/flomo-action cmd
                 'pointer 'hand)))
 
 (defun self/flomo--render-dock (width)
@@ -555,8 +680,7 @@
          (title (or (plist-get memo :title) ""))
          (preview (plist-get memo :preview))
          (max-w (max 18 (- width 4)))
-         (cmd (lambda () (interactive) (self/flomo-open-memo target-line)))
-         (map (self/flomo--tap-map cmd))
+         (cmd (lambda () (self/flomo-open-memo target-line)))
          (open-lbl (format "打开 %s" (self/glyph "\uF105" "›")))
          (open-col (max 14 (- width (+ (string-width open-lbl) 2))))
          (meta-str (format "%s %s" (self/glyph "\uF017" "·")
@@ -571,34 +695,84 @@
                         'face `(:inherit self/flomo-card-meta-face
                                 :foreground ,(self/flomo--color :link))
                         'mouse-face 'highlight
-                        'keymap map
+                        'keymap self/flomo--shared-tap-map
+                        'self/flomo-action cmd
                         'help-echo "点击打开该条闪念"
                         'pointer 'hand))
     (insert stripe
             (propertize (concat (truncate-string-to-width title max-w nil nil "…") "\n")
                         'face 'self/flomo-card-face
                         'mouse-face 'highlight
-                        'keymap map
+                        'keymap self/flomo--shared-tap-map
+                        'self/flomo-action cmd
                         'help-echo "点击打开该条闪念"
                         'pointer 'hand))
     (when (and preview (not (string-empty-p preview)))
       (insert stripe
               (propertize (concat (truncate-string-to-width preview max-w nil nil "…") "\n")
                           'face 'self/flomo-card-body-face)))
+    (let ((tags (plist-get memo :tags)))
+      (when tags
+        (insert stripe)
+        (dolist (tag tags)
+          (let ((target tag))
+            (insert (self/flomo--pill
+                     (concat " " tag " ")
+                     (if (equal tag self/flomo--active-tag)
+                         'self/flomo-tag-active-face
+                       'self/flomo-tag-face)
+                     (lambda () (interactive) (self/flomo--toggle-tag-filter target))
+                     (format "按 %s 筛选闪念" tag))
+                    " ")))
+        (insert "\n")))
     (insert (propertize "\n" 'face '(:inherit self/flomo-card-face :height 0.24)))
     (self/flomo--spacer 0.35)))
 
-(defun self/flomo--render-memos (memos width)
-  "渲染最近闪念卡片流。"
+(defun self/flomo--render-tag-bar (tags width)
+  "有 #标签 时渲染单行筛选胶囊条（全部 + 热门标签），超宽自动截停防折行。"
+  (when tags
+    (let ((used 0))
+      (let ((all-chip (self/flomo--pill
+                       " 全部 "
+                       (if (null self/flomo--active-tag)
+                           'self/flomo-tag-active-face
+                         'self/flomo-tag-face)
+                       (lambda () (interactive) (self/flomo--toggle-tag-filter nil))
+                       "显示全部闪念")))
+        (insert all-chip " ")
+        (setq used (+ used (string-width all-chip) 2)))
+      (dolist (tag tags)
+        (let* ((target tag)
+               (chip (self/flomo--pill
+                      (concat " " tag " ")
+                      (if (equal tag self/flomo--active-tag)
+                          'self/flomo-tag-active-face
+                        'self/flomo-tag-face)
+                      (lambda () (interactive) (self/flomo--toggle-tag-filter target))
+                      (format "筛选 %s" tag)))
+               (w (+ (string-width chip) 2)))
+          (when (<= (+ used w) width)
+            (insert chip " ")
+            (setq used (+ used w)))))
+      (insert "\n")
+      (self/flomo--spacer 0.26))))
+
+(defun self/flomo--render-memos (memos tags width)
+  "渲染最近闪念卡片流与可选 #标签 筛选条。"
   (self/flomo--spacer 0.25)
   (self/flomo--render-section-bar
-   "最近闪念"
+   (if self/flomo--active-tag
+       (format "最近闪念 · %s" self/flomo--active-tag)
+     "最近闪念")
    `((,(format "全部 %s" (self/glyph "\uF105" "›"))
       self/inbox-open "打开完整收件箱"))
    width)
   (self/flomo--spacer 0.22)
+  (self/flomo--render-tag-bar tags width)
   (if (null memos)
-      (insert (propertize "  还没有闪念，在上方写下第一条吧\n"
+      (insert (propertize (if self/flomo--active-tag
+                              (format "  没有带 %s 的闪念\n" self/flomo--active-tag)
+                            "  还没有闪念，在上方写下第一条吧\n")
                           'face 'self/flomo-subtitle-face))
     (dolist (memo memos)
       (self/flomo--render-memo-card memo width))))
@@ -614,29 +788,35 @@
       self/perf-report "真机性能报告"))
    width)
   (self/flomo--spacer 0.18)
-  (let ((notes (self/flomo--recent-notes 4)))
+  (let ((notes (self/flomo--recent-note-items 4)))
     (if (null notes)
         (insert (propertize "  暂无长期笔记\n" 'face 'self/flomo-subtitle-face))
-      (dolist (file notes)
-        (let* ((date (self/flomo--note-date-label file))
-               (date-w (string-width date))
-               (max-w (max 14 (- width date-w 6)))
-               (title (truncate-string-to-width (self/flomo--note-title file)
-                                                max-w nil nil "…"))
-               (path file)
-               (icon (propertize (self/glyph "\uF15C" "·")
-                                 'face `(:foreground ,(self/flomo--color :dock-inbox))))
-               (row-start (point))
-               (cmd (lambda () (interactive) (find-file path))))
-          (insert " " icon " "
-                  (propertize title 'face 'self/flomo-note-face)
-                  (self/flomo--align-col (- width (+ date-w 1)))
-                  (propertize (concat date "\n") 'face 'self/flomo-note-date-face))
-          (add-text-properties row-start (point)
-                               (list 'keymap (self/flomo--tap-map cmd)
-                                     'mouse-face 'highlight
-                                     'help-echo "点击打开笔记（按需加载 org-mode）"
-                                     'pointer 'hand)))))))
+      (let ((today (format-time-string "%Y-%m-%d"))
+            (yesterday (format-time-string
+                        "%Y-%m-%d" (time-subtract (current-time) (days-to-time 1))))
+            (icon (propertize (self/glyph "\uF15C" "·")
+                              'face `(:foreground ,(self/flomo--color :dock-inbox)))))
+        (dolist (entry notes)
+          (let* ((file (car entry))
+                 (attrs (cdr entry))
+                 (date (self/flomo--note-date-label file attrs today yesterday))
+                 (date-w (string-width date))
+                 (max-w (max 14 (- width date-w 6)))
+                 (title (truncate-string-to-width (self/flomo--note-title file attrs)
+                                                  max-w nil nil "…"))
+                 (path file)
+                 (row-start (point))
+                 (cmd (lambda () (find-file path))))
+            (insert " " icon " "
+                    (propertize title 'face 'self/flomo-note-face)
+                    (self/flomo--align-col (- width (+ date-w 1)))
+                    (propertize (concat date "\n") 'face 'self/flomo-note-date-face))
+            (add-text-properties row-start (point)
+                                 (list 'keymap self/flomo--shared-tap-map
+                                       'self/flomo-action cmd
+                                       'mouse-face 'highlight
+                                       'help-echo "点击打开笔记（按需加载 org-mode）"
+                                       'pointer 'hand))))))))
 
 (defun self/flomo--attach-composer-overlay ()
   "在整页渲染完成后为输入区范围精准挂上纸面背景 overlay。"
@@ -655,34 +835,40 @@
                  (propertize " " 'face 'self/flomo-composer-face))))
 
 (defun self/flomo--render (&optional keep-input)
-  "重建 Flomo 首屏；KEEP-INPUT 非 nil 时保留输入区草稿。"
+  "重建 Flomo 首屏；KEEP-INPUT 非 nil 时保留输入区草稿与光标偏移。"
   (self/flomo--apply-faces)
   (self/flomo--apply-window-margins)
-  (let ((draft (and keep-input (self/flomo--input-text)))
-        (width (self/flomo--content-width))
-        (memos (self/flomo--recent-memos 5))
-        (inhibit-read-only t))
+  (let* ((draft (and keep-input (self/flomo--input-text)))
+         (draft-offset (when (and keep-input (self/flomo--in-composer-p))
+                         (- (point) (marker-position self/flomo--input-start))))
+         (width (self/flomo--content-width))
+         (all-memos (self/flomo--parse-inbox-all))
+         (tags (self/flomo--collect-tags all-memos 6))
+         (memos (self/flomo--recent-memos 5 self/flomo--active-tag))
+         (inhibit-read-only t))
     (setq self/flomo--last-width width)
     (erase-buffer)
     (self/flomo--spacer 0.35)
-    (self/flomo--render-header (length memos) width)
+    (self/flomo--render-header (length all-memos) width)
     (self/flomo--insert-permission-notice)
     (self/flomo--render-composer draft width)
     (let ((tail-start (point)))
       (self/flomo--render-dock width)
-      (self/flomo--render-memos memos width)
+      (self/flomo--render-memos memos tags width)
       (self/flomo--render-notes width)
       (self/flomo--spacer 0.45)
       (put-text-property tail-start (point) 'read-only t))
     (self/flomo--attach-composer-overlay)
     (set-buffer-modified-p nil)
-    (goto-char (marker-position self/flomo--input-start))))
+    (let* ((start (marker-position self/flomo--input-start))
+           (max-pos (+ start (length (or draft "")))))
+      (goto-char (min max-pos (+ start (or draft-offset 0)))))))
 
 ;; ─── 主题切换与窗口尺寸联动 ──────────────────────────────────────────
 
 (defun self/flomo--refresh-if-live (&rest _)
   "主题切换后刷新所有 Flomo 首屏的配色与布局，保留草稿。"
-  (self/flomo--apply-faces)
+  (self/flomo--apply-faces t)
   (let ((buf (get-buffer "*Flomo 速记*")))
     (when (buffer-live-p buf)
       (with-current-buffer buf
@@ -722,14 +908,17 @@
       (message "已发送闪念"))))
 
 (defun self/flomo-quick-clip ()
-  "把剪贴板文本直接纯文本追加到收件箱（零 org 加载）。"
+  "把剪贴板文本直接纯文本追加到收件箱（零 org 加载），并刷新存活的 Flomo 首屏。"
   (interactive)
   (let ((clip (self/clipboard-content)))
     (if (or (null clip) (string-empty-p (string-trim clip)))
         (message "剪贴板为空，未速存")
       (self/flomo-append-memo clip)
-      (when (derived-mode-p 'self/flomo-mode)
-        (self/flomo--render t))
+      (let ((buf (get-buffer "*Flomo 速记*")))
+        (when (buffer-live-p buf)
+          (with-current-buffer buf
+            (when (derived-mode-p 'self/flomo-mode)
+              (self/flomo--render t)))))
       (message "已速存到收件箱"))))
 
 (defun self/flomo-refresh ()

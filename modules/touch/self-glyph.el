@@ -67,7 +67,7 @@
            `((:type png :file ,(expand-file-name (format "%s.png" key) dir)
                     :height ,height)))))))
 
-;; ─── NF 字形降级（mode-line 字形、dashboard/确认面板按钮共用入口） ────
+;; ─── NF 字形降级（mode-line、Flomo、命令面板、Dired 顶栏、IDE 顶栏共用入口）
 
 (defvar self:glyph-nf-tty
   (equal (getenv "UNI_EMACS_NF_TTY") "1")

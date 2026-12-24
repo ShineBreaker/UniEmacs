@@ -15,7 +15,7 @@
 ;; 为什么清单只在 standard 档：这些键位是为「鼠标 + 键盘 + 图形窗口」的工作站
 ;; 场景设计的（<f12> 跳转、C-\ 分屏、面板停靠）。minimal 档对标 nano 的
 ;; 功能水平，不需要这层导航；portable 档是触屏，没有物理功能键与 Ctrl-Alt
-;; 组合。真正跨平台的那部分（14 个顶层前缀）已经放在 self-keys。
+;; 组合。真正跨平台的那部分（16 个顶层前缀）已经放在 self-keys。
 ;;
 ;; ─── 键位内聚原则 ────────────────────────────────────────────────────
 ;;
@@ -86,10 +86,9 @@
   "在当前行切换断点。")
 (declare-function magit-status "magit"
   "打开 Magit 状态缓冲区。")
-;; help.el 的前缀 keymap，本模块只把它绑成 <f1> 入口。它是变量，但
-;; self/bind 的 TARGET 位置写作 #'help-map，byte-compile 按函数引用看待。
-(defvar help-map)
-(declare-function help-map "help")
+;; help.el 的前缀命令 `help-command'（真实前缀命令，不能写变量符号 `help-map'，
+;; 否则 global-map 会被绑定成非 command 符号导致 `<f1> ?' 报 commandp 错误）。
+(declare-function help-command "help")
 (declare-function winner-undo "winner"
   "撤销上一次的窗口布局变更。")
 (declare-function winner-redo "winner"
@@ -123,16 +122,16 @@
 (self/bind "M-s p" #'project-find-regexp "搜索项目" "搜索")
 (self/bind "M-s R" #'project-query-replace-regexp "项目范围替换" "搜索")
 
+(self/bind "<f1>" #'help-command "帮助前缀" "基础移动与直达键")
 (self/bind "<f1> ?" #'self/show-help "快捷键帮助" "帮助")
 (self/bind "C-c h d" #'dashboard-open "打开仪表盘" "帮助")
-(self/bind "C-c h c" #'self/open-config-source "打开设置 (emacs.org)" "帮助")
+(self/bind "C-c h c" #'self/open-config-source "打开架构与配置文档" "帮助")
 (self/bind "S-<f10>" #'context-menu-open "打开右键菜单" "帮助")
 (self/bind "<menu>" #'context-menu-open "打开右键菜单" "帮助")
 
 ;; ─── 全局直达键：基础移动、文件、编辑 ─────────────────────────────────
 
 (self/bind "C-h" #'backward-char "左移" "基础移动与直达键")
-(self/bind "<f1>" #'help-map "帮助前缀" "基础移动与直达键")
 (self/bind "C-j" #'next-line "下移" "基础移动与直达键")
 (self/bind "C-k" #'previous-line "上移" "基础移动与直达键")
 (self/bind "C-l" #'forward-char "右移" "基础移动与直达键")
@@ -213,7 +212,7 @@
 (self/bind "C-S-u" #'view-echo-area-messages "消息输出面板" "基础移动与直达键")
 (self/bind "C-S-b" #'project-compile "项目构建" "基础移动与直达键")
 (self/bind "C-S-n" #'make-frame-command "新建窗口 (frame)" "基础移动与直达键")
-(self/bind "C-," #'self/open-config-source "打开设置 (emacs.org)" "基础移动与直达键")
+(self/bind "C-," #'self/open-config-source "打开架构与配置文档" "基础移动与直达键")
 
 ;; minibuffer 里 C-d 应删字符，而不是像 Emacs 24+ 那样绑定到 kill-line；
 ;; isearch 会话内同理——isearch 是 preloaded 特性，改键放在 eval-after-load 里。

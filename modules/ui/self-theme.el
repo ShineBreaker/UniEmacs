@@ -28,7 +28,7 @@
 ;;   强绘背景色就会遮盖它、形成实色色块。所以：
 ;;   - 光标类型用 `set-frame-parameter' 而非 `setq-default'（后者是全局
 ;;     副作用，后创建的 TTY frame 会污染 GUI 的设置）。
-;;   - 像素滚动无条件启用（GUI client 需要）。
+;;   - 像素滚动在 GNU Emacs 上启用（Neomacs 交给渲染层，避免双动画叠加）。
 ;;   - 宽度类参数一律按 per-frame 参数写，不碰全局 `window-divider-mode'
 ;;     （那是全局的，TTY 连接时会误清空 GUI 分隔线）。
 ;;   - Modus 主题不能靠 `(display-graphic-p)' 判断是否加载——daemon 期它

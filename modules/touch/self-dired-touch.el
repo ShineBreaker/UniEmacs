@@ -151,9 +151,10 @@
   (dired-up-directory))
 
 (defun self/dired-touch-toggle-sort ()
-  "在「按名称」与「按修改时间」之间切换目录排序。"
+  "在「按名称」与「按修改时间」之间切换目录排序，并保持中文模式名。"
   (interactive)
-  (dired-sort-toggle-or-edit))
+  (dired-sort-toggle-or-edit)
+  (setq-local mode-name "目录"))
 
 (defun self/dired--folder-title ()
   "当前目录的简短显示名（根目录显示 /）。"
@@ -162,28 +163,49 @@
     (truncate-string-to-width (if (string-empty-p name) "/" name)
                               14 nil nil "…")))
 
+(defvar-local self/dired--header-dir nil
+  "目录顶栏缓存键：上次渲染时的 `default-directory'。")
+(defvar-local self/dired--header-dark :init
+  "目录顶栏缓存键：上次渲染时的深色主题标志。")
+(defvar-local self/dired--header-gui :init
+  "目录顶栏缓存键：上次渲染时的图形帧标志。")
+(defvar-local self/dired--header-cache nil
+  "移动端目录顶栏渲染串缓存，滚动重绘零分配。")
+
 (defun self/dired--header-line ()
-  "生成移动端目录顶栏字符串。"
-  (let* ((up (self/dired--header-button
-              (format " %s 上级 " (self/glyph "\uF104" "‹"))
-              #'self/dired-touch-up "返回上一级目录" t))
-         (title (propertize
-                 (format " %s %s" (self/glyph "\uF07C" "") (self/dired--folder-title))
-                 'face `(:foreground ,(self/dired--color :bar-fg) :weight bold)))
-         (sort-btn (self/dired--header-button
-                    (format " %s " (self/glyph "\uF0DC" "排"))
-                    #'self/dired-touch-toggle-sort "切换按名称/时间排序"))
-         (new-btn (self/dired--header-button
-                   (format " %s " (self/glyph "\uF067" "+"))
-                   #'self/dired-touch-new-note "在当前目录新建笔记" t))
-         (home-btn (self/dired--header-button
-                    (format " %s " (self/glyph "\uF015" "首"))
-                    #'self/flomo-home-buffer "返回闪念首屏"))
-         (right (concat sort-btn " " new-btn " " home-btn))
-         (rwidth (+ (string-width right) 2)))
-    (concat " " up " " title
-            (propertize " " 'display `(space :align-to (- right ,rwidth)))
-            right)))
+  "生成移动端目录顶栏字符串（按目录、主题与图形能力标量缓存，零逐帧分配）。"
+  (let ((dark (and (self/dired--dark-p) t))
+        (gui (and (display-graphic-p) t)))
+    (if (and self/dired--header-cache
+             (eq default-directory self/dired--header-dir)
+             (eq dark self/dired--header-dark)
+             (eq gui self/dired--header-gui))
+        self/dired--header-cache
+      (let* ((up (self/dired--header-button
+                  (format " %s 上级 " (self/glyph "\uF104" "‹"))
+                  #'self/dired-touch-up "返回上一级目录" t))
+             (title (propertize
+                     (format " %s %s" (self/glyph "\uF07C" "") (self/dired--folder-title))
+                     'face `(:foreground ,(self/dired--color :bar-fg) :weight bold)))
+             (sort-btn (self/dired--header-button
+                        (format " %s " (self/glyph "\uF0DC" "排"))
+                        #'self/dired-touch-toggle-sort "切换按名称/时间排序"))
+             (new-btn (self/dired--header-button
+                       (format " %s " (self/glyph "\uF067" "+"))
+                       #'self/dired-touch-new-note "在当前目录新建笔记" t))
+             (home-btn (self/dired--header-button
+                        (format " %s " (self/glyph "\uF015" "首"))
+                        #'self/flomo-home-buffer "返回闪念首屏"))
+             (right (concat sort-btn " " new-btn " " home-btn))
+             (rwidth (+ (string-width right) 2))
+             (rendered (concat " " up " " title
+                               (propertize " " 'display `(space :align-to (- right ,rwidth)))
+                               right)))
+        (setq self/dired--header-dir default-directory
+              self/dired--header-dark dark
+              self/dired--header-gui gui
+              self/dired--header-cache rendered)
+        rendered))))
 
 ;; ─── 行内视觉美化：语义图标 + Org 标题 + 右侧日期与「···」操作卡 ─────
 
@@ -502,16 +524,19 @@
   (self/mode-line--add-local-buttons #'self/dired--op-buttons)
   (self/dired-touch--decorate))
 
+(defun self/dired-touch--on-theme-change (&rest _)
+  "主题切换后重绘全部移动端 Dired buffer 的图标与顶栏。"
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (derived-mode-p 'dired-mode)
+        (setq self/dired--header-cache nil)
+        (self/dired-touch--decorate)))))
+
 (add-hook 'dired-mode-hook #'self/dired-touch--setup)
 (add-hook 'dired-after-readin-hook #'self/dired-touch--decorate)
 (add-hook 'window-size-change-functions #'self/dired-touch--refresh-for-window)
 (add-hook 'window-buffer-change-functions #'self/dired-touch--refresh-for-window)
-(add-hook 'enable-theme-functions
-          (lambda (&rest _)
-            (dolist (buf (buffer-list))
-              (with-current-buffer buf
-                (when (derived-mode-p 'dired-mode)
-                  (self/dired-touch--decorate))))))
+(add-hook 'enable-theme-functions #'self/dired-touch--on-theme-change)
 
 (provide 'self-dired-touch)
 ;;; self-dired-touch.el ends here

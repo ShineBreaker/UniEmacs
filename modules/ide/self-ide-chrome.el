@@ -25,7 +25,7 @@
 ;;      colorful-mode 仍保留（行内诊断由 self-prog 的 flymake 尾部提示负责，
 ;;      鼠标悬停诊断的 tooltip 也按 New UI 配色）。
 ;;   4. 顶栏不是 Emacs 菜单栏：menu-bar 关掉，改用 tab-bar 画一条
-;;      「菜单 / 项目 / 运行 / 调试 / 搜索 / 分支 / 设置」。左侧竖条工具窗
+;;      「菜单 / 项目 / 运行 / 调试 / 停止 / 搜索 / 终端 / 分支 / 设置」。左侧竖条工具窗
 ;;      按钮 Emacs 没有对应的窗口原语，同样收进这条顶栏，快捷键仍是 Alt+数字。
 ;;
 ;; 状态栏文案布局不在本文件算，只把 `self:modeline-layout' 设为 idea。
@@ -42,9 +42,12 @@
 (defvar which-func-unknown)
 (defvar self/modeline--vc-state-cache)
 (defvar self/modeline--flymake-counts)
+(defvar self/ide--project-label)
 (declare-function consult-imenu "consult")
 (declare-function dired "dired" (&optional dirname switches))
 (declare-function dired-jump "dired" (&optional other-window file-name))
+(declare-function self/glyph "self-glyph" (code fallback))
+(declare-function self/modeline--icon "self-modeline" (name &optional file))
 
 ;; ─── 行号 / 帧标题 / 顶部 chrome / 子进程 EDITOR ────────────────────
 
@@ -57,14 +60,13 @@
 (tool-bar-mode -1)
 
 (defun self/ide--frame-title ()
-  "帧标题：项目名 — 分支 — 缓冲区名。"
-  (let* ((project (project-current nil))
-         (proj-name (and project (file-name-nondirectory
-                                  (directory-file-name
-                                   (project-root project)))))
-         (branch (and vc-mode
-                      (string-match "\\` ?Git[:-]\\(.+\\)\\'" vc-mode)
-                      (match-string 1 vc-mode)))
+  "帧标题：项目名 — 分支 — 缓冲区名。
+复用顶栏已缓存的 `self/ide--project-label' 与 `vc-mode' 解析结果，
+在 `frame-title-format' redisplay 热路径上做到零磁盘 I/O。"
+  (let* ((proj-name (and (stringp self/ide--project-label)
+                         (not (equal self/ide--project-label "无项目"))
+                         self/ide--project-label))
+         (branch (self/ide--toolbar-branch-name))
          (name (buffer-name)))
     (mapconcat #'identity
                (delq nil (list proj-name branch name))
@@ -99,6 +101,12 @@
 (defvar-local self/ide--breadcrumb-path nil
   "面包屑路径段缓存：已带鼠标属性的项目相对路径字符串，非项目文件为文件名。
 在 `self/ide--breadcrumb-install' 里一次性算好，redisplay 零 I/O。")
+(defvar-local self/ide--bc-last-path nil
+  "面包屑渲染缓存键：上次拼接时的路径串。")
+(defvar-local self/ide--bc-last-func :init
+  "面包屑渲染缓存键：上次拼接时的当前符号名。")
+(defvar-local self/ide--bc-last-str nil
+  "面包屑渲染结果缓存，路径与当前符号均未变时零分配复用。")
 
 ;; 路径继承 header-line 的字体，函数名换 function-name 配色。
 (defun self/ide--breadcrumb-click (event)
@@ -129,57 +137,74 @@
   "面包屑 header-line 的鼠标键图。
 [down-mouse-1] 置 ignore 覆盖全局 mouse-drag-header-line；[mouse-1] 按段分发。")
 
-(defun self/ide--breadcrumb-segment (label target help)
+(defun self/ide--breadcrumb-segment (label target help &optional face)
   "把面包屑段 LABEL 做成可点击文本；TARGET 为点击目标，HELP 为悬停提示。"
-  (propertize label
-              'mouse-face 'highlight
-              'help-echo help
-              'keymap self/ide--breadcrumb-map
-              'self/ide-breadcrumb-target target))
+  (let ((props (list 'mouse-face 'highlight
+                     'help-echo help
+                     'keymap self/ide--breadcrumb-map
+                     'self/ide-breadcrumb-target target)))
+    (when face
+      (setq props (append (list 'face face) props)))
+    (apply #'propertize label props)))
 
 (defun self/ide--breadcrumb-path-string (file project)
-  "预构造 FILE 的面包屑路径字符串（含可点击段文本属性）。
+  "预构造 FILE 的面包屑路径字符串（含可点击段、图标与 `›' 分隔符）。
 PROJECT 非 nil 时用项目根切出相对路径的各段；否则只展示文件名。"
-  (if project
-      (let* ((root (project-root project))
-             (parts (split-string (file-relative-name file root) "/" t))
-             (dir root)
-             (index 0)
-             (total (length parts))
-             (pieces nil))
-        (dolist (part parts)
-          (setq dir (expand-file-name part dir)
-                index (1+ index))
-          (if (= index total)
+  (let* ((sep (propertize " › " 'face 'shadow))
+         (file-icon (self/modeline--icon "nf-fa-file_o" file))
+         (file-face '(:inherit header-line :foreground "#DFE1E5" :weight semi-bold))
+         (make-file (lambda (name path)
+                      (self/ide--breadcrumb-segment
+                       (if (string-empty-p file-icon)
+                           name
+                         (concat file-icon " " name))
+                       (cons 'file path)
+                       "在 Dired 中切换同目录文件"
+                       file-face))))
+    (if project
+        (let* ((root (project-root project))
+               (parts (split-string (file-relative-name file root) "/" t))
+               (dir root)
+               (index 0)
+               (total (length parts))
+               (pieces nil))
+          (dolist (part parts)
+            (setq dir (expand-file-name part dir)
+                  index (1+ index))
+            (if (= index total)
+                (push (funcall make-file part dir) pieces)
               (push (self/ide--breadcrumb-segment
-                     part (cons 'file dir) "在 Dired 中切换同目录文件")
-                    pieces)
-            (push (self/ide--breadcrumb-segment
-                   part (cons 'dir dir) (format "打开目录 %s" dir))
-                  pieces)))
-        (mapconcat #'identity (nreverse pieces) "/"))
-    (self/ide--breadcrumb-segment
-     (file-name-nondirectory file) (cons 'file file)
-     "在 Dired 中切换同目录文件")))
+                     part (cons 'dir dir) (format "打开目录 %s" dir))
+                    pieces)))
+          (mapconcat #'identity (nreverse pieces) sep))
+      (funcall make-file (file-name-nondirectory file) file))))
 
 (defun self/ide--breadcrumb ()
   "当前缓冲的面包屑字符串；无内容时返回空串。
-路径段在 find-file 时缓存进 `self/ide--breadcrumb-path'，渲染只读变量，
-不做 I/O——header-line 每次 redisplay 都会求值，这里必须是纯计算。"
+路径段在 find-file 时缓存进 `self/ide--breadcrumb-path'，渲染结果按
+(path, func) 缓存，路径与当前符号未变化时零分配直接返回。"
   (let ((path self/ide--breadcrumb-path)
         (func (and (bound-and-true-p which-func-mode)
                    (gethash (selected-window) which-func-table))))
     (when (and path (not (string-empty-p path)))
-      (concat " " path
-              (and func
-                   (not (equal func which-func-unknown))
-                   (concat "  ›  "
-                           (propertize func
-                                       'face 'font-lock-function-name-face
-                                       'mouse-face 'highlight
-                                       'help-echo "打开符号大纲"
-                                       'keymap self/ide--breadcrumb-map
-                                       'self/ide-breadcrumb-target 'imenu)))))))
+      (if (and (eq path self/ide--bc-last-path)
+               (equal func self/ide--bc-last-func))
+          self/ide--bc-last-str
+        (let ((str (concat
+                    " " path
+                    (and func
+                         (not (equal func which-func-unknown))
+                         (concat "  ›  "
+                                 (propertize func
+                                             'face 'font-lock-function-name-face
+                                             'mouse-face 'highlight
+                                             'help-echo "打开符号大纲"
+                                             'keymap self/ide--breadcrumb-map
+                                             'self/ide-breadcrumb-target 'imenu))))))
+          (setq self/ide--bc-last-path path
+                self/ide--bc-last-func func
+                self/ide--bc-last-str str)
+          str)))))
 
 (defun self/ide--breadcrumb-install ()
   "给文件缓冲区安装可点击面包屑 header-line。
@@ -292,12 +317,18 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
     (window-divider :foreground canvas)
     (window-divider-first-pixel :foreground canvas)
     (window-divider-last-pixel :foreground canvas)
-    (header-line :background editor :foreground fg-dim :box nil)
-    (header-line-inactive :background editor :foreground fg-dim :box nil)
-    (tab-line :background chrome :foreground fg-dim :box nil)
+    (header-line :background editor :foreground fg-dim :box nil
+                 :underline (:color "#2B2D30" :position t))
+    (header-line-inactive :background editor :foreground fg-dim :box nil
+                          :underline (:color "#2B2D30" :position t))
+    (tab-line :background chrome :foreground fg-dim :box nil
+              :underline (:color "#131314" :position t))
     (tab-line-tab :background chrome :foreground fg-dim :box nil)
-    (tab-line-tab-current :background editor :foreground fg-strong :box nil)
-    (tab-line-tab-inactive :background chrome :foreground fg-dim :box nil)
+    (tab-line-tab-current :background editor :foreground fg-strong
+                          :weight semi-bold :box nil
+                          :underline (:color "#3574F0" :position t))
+    (tab-line-tab-inactive :background chrome :foreground fg-dim :box nil
+                           :underline (:color "#131314" :position t))
     (tab-line-highlight :background hover :foreground fg-strong)
     (tab-bar :background chrome :foreground fg :box nil)
     (tab-bar-tab :background chrome :foreground fg-strong :box nil)
@@ -306,6 +337,8 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
     (mode-line :background chrome :foreground fg :box nil)
     (mode-line-inactive :background canvas :foreground fg-dim :box nil)
     (tooltip :background chrome :foreground fg)
+    (eldoc-box-body :background chrome :foreground fg)
+    (eldoc-box-border :background border)
     (minibuffer-prompt :foreground accent)
     (show-paren-match :background hover :foreground fg-strong)
     (font-lock-keyword-face :foreground keyword)
@@ -370,6 +403,16 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
   "IDEA 顶栏上的运行按钮。"
   :group 'self-ide)
 
+(defface self-ide-toolbar-run
+  '((t :inherit tab-bar :weight bold))
+  "IDEA 顶栏上的绿色运行按钮。"
+  :group 'self-ide)
+
+(defface self-ide-toolbar-stop
+  '((t :inherit tab-bar))
+  "IDEA 顶栏上的停止按钮。"
+  :group 'self-ide)
+
 (defun self/ide--resolve-face-attr (key value)
   "把 face 属性 VALUE 里的调色板角色换成色值。KEY 不是颜色属性时原样返回。"
   (if (and (memq key '(:foreground :background))
@@ -386,11 +429,10 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
       (while rest
         (let ((key (car rest))
               (value (cadr rest)))
-          (setq resolved
-                (append resolved
-                        (list key (self/ide--resolve-face-attr key value)))))
+          (push key resolved)
+          (push (self/ide--resolve-face-attr key value) resolved))
         (setq rest (cddr rest)))
-      (apply #'set-face-attribute face nil resolved))))
+      (apply #'set-face-attribute face nil (nreverse resolved)))))
 
 (defun self/ide--apply-newui-faces ()
   "按 `self:ide-newui-faces' 覆盖当前主题的 face。"
@@ -400,25 +442,33 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
   (self/ide--apply-one-face 'self-ide-toolbar-strong
                             '(:foreground fg-strong :background chrome :weight bold))
   (self/ide--apply-one-face 'self-ide-toolbar-accent
-                            '(:foreground accent :background chrome :weight bold)))
+                            '(:foreground accent :background chrome :weight bold))
+  (self/ide--apply-one-face 'self-ide-toolbar-run
+                            '(:foreground added :background chrome :weight bold))
+  (self/ide--apply-one-face 'self-ide-toolbar-stop
+                            '(:foreground deleted :background chrome)))
+
+;; Platform: gui
+(defun self/ide--apply-frame-island (&optional frame)
+  "只为单个图形帧 FRAME 设置 Islands 内边距（挂在 `after-make-frame-functions'）。"
+  (let ((target (or frame (selected-frame))))
+    (when (display-graphic-p target)
+      (set-frame-parameter target 'internal-border-width 10))))
 
 ;; Platform: gui
 (defun self/ide--apply-island-geometry (&optional frame)
-  "在图庣帧加内边距并设全局窗口分隔缝，让 daemon 新帧同样继承 Islands 外观。
-`internal-border-width' 同步写进 `default-frame-alist' 并挂
-`after-make-frame-functions'；TTY 帧忽略内边距，window-divider-mode 只
-在图形帧上显示缝隙。"
-  (let ((target (or frame (selected-frame))))
-    (when (display-graphic-p target)
-      (set-frame-parameter target 'internal-border-width 10)))
+  "配置全局 Islands 窗口分隔缝与默认内边距，并对当前帧立即应用。"
+  (self/ide--apply-frame-island frame)
   (setq default-frame-alist
         (cons (cons 'internal-border-width 10)
               (assq-delete-all 'internal-border-width default-frame-alist)))
   (setq window-divider-default-places t
         window-divider-default-bottom-width 8
         window-divider-default-right-width 8)
-  (window-divider-mode 1)
-  (add-hook 'after-make-frame-functions #'self/ide--apply-island-geometry))
+  (when (and (or (display-graphic-p frame) (daemonp))
+             (not (bound-and-true-p window-divider-mode)))
+    (window-divider-mode 1))
+  (add-hook 'after-make-frame-functions #'self/ide--apply-frame-island))
 
 (defun self/ide--apply-newui (&rest _)
   "套用 New UI 配色和岛屿缝。字体留给 self-theme 的全局 Maple 设置。
@@ -444,14 +494,31 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
 (defvar self/ide--branch-label nil
   "最近一次文件缓冲的分支名缓存；切到非文件缓冲时顶栏不闪没。")
 
+(defvar-local self/ide--vc-branch-cache nil
+  "当前 buffer 的 `vc-mode' 分支解析缓存：(VC-MODE . BRANCH)。")
+
+(defvar self/ide--toolbar-left-key nil
+  "顶栏左段缓存键：(PROJECT-LABEL . GRAPHIC-P)。")
+(defvar self/ide--toolbar-left-cache nil
+  "顶栏左段 tab-bar 菜单项缓存。")
+(defvar self/ide--toolbar-right-key nil
+  "顶栏右段缓存键：(BRANCH . GRAPHIC-P)。")
+(defvar self/ide--toolbar-right-cache nil
+  "顶栏右段 tab-bar 菜单项缓存。")
+
 (defun self/ide--branch-from-vc-mode ()
-  "从 `vc-mode' 取出分支名。这个字符串是状态行已经算好的，不再查 git。
-顶栏在 redisplay 里求值，`string-match' 必须包在 `save-match-data' 里，
-否则会冲掉正在执行的搜索。"
-  (save-match-data
-    (and (stringp vc-mode)
-         (string-match "\\(?:Git\\|Hg\\|SVN\\)[-:]\\(.+\\)" vc-mode)
-         (string-trim (match-string 1 vc-mode)))))
+  "从 `vc-mode' 取出分支名并按对象缓存。
+顶栏与帧标题在 redisplay 里求值，缓存命中时跳过正则，`string-match'
+包在 `save-match-data' 里避免冲掉正在执行的搜索。"
+  (when (stringp vc-mode)
+    (if (eq vc-mode (car-safe self/ide--vc-branch-cache))
+        (cdr self/ide--vc-branch-cache)
+      (let ((branch
+             (save-match-data
+               (when (string-match "\\(?:Git\\|Hg\\|SVN\\)[-:]\\(.+\\)" vc-mode)
+                 (string-trim (match-string 1 vc-mode))))))
+        (setq self/ide--vc-branch-cache (cons vc-mode branch))
+        branch))))
 
 (defun self/ide--refresh-project-label ()
   "把顶栏项目名与分支缓存更新成当前缓冲的项目名与分支名。"
@@ -490,28 +557,57 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
     (nreverse items)))
 
 (defun self/ide-toolbar-left ()
-  "顶栏左段：菜单、项目、运行、调试、停止、搜索、终端。"
-  (self/ide--toolbar-buttons
-   `((ide-menu " ≡ " tmm-menubar "主菜单" self-ide-toolbar)
-     (ide-project ,(format " %s " self/ide--project-label)
-                  self/ide-panel-toggle
-                  "项目工具窗 (Alt+1)" self-ide-toolbar-strong)
-     (ide-run " 运行 " self/ide-run "运行 (Shift+F10)" self-ide-toolbar-accent)
-     (ide-debug " 调试 " self/ide-debug "调试 (Shift+F9)" self-ide-toolbar)
-     (ide-stop " 停止 " self/ide-stop "停止 (Ctrl+F2)" self-ide-toolbar)
-     (ide-search " 搜索 " self/ide-search-everywhere
-                 "Search Everywhere (Ctrl+Shift+P)" self-ide-toolbar)
-     (ide-term " 终端 " self/ide-tool-terminal
-               "终端 (Alt+F12)" self-ide-toolbar))))
+  "顶栏左段：菜单、项目、运行、调试、停止、搜索、终端（按项目名与帧类型缓存）。"
+  (let ((proj self/ide--project-label)
+        (gui-p (and (display-graphic-p) t)))
+    (if (and self/ide--toolbar-left-cache
+             (equal proj (car-safe self/ide--toolbar-left-key))
+             (eq gui-p (cdr-safe self/ide--toolbar-left-key)))
+        self/ide--toolbar-left-cache
+      (let ((items
+             (self/ide--toolbar-buttons
+              `((ide-menu " ≡ " tmm-menubar "主菜单" self-ide-toolbar)
+                (ide-project ,(format " %s %s "
+                                      (self/glyph "\uF07C" "")
+                                      proj)
+                             self/ide-panel-toggle
+                             "项目工具窗 (Alt+1)" self-ide-toolbar-strong)
+                (ide-run ,(format " %s 运行 " (self/glyph "\uF04B" "▶"))
+                         self/ide-run "运行 (Shift+F10)" self-ide-toolbar-run)
+                (ide-debug ,(format " %s 调试 " (self/glyph "\uF188" "●"))
+                           self/ide-debug "调试 (Shift+F9)" self-ide-toolbar)
+                (ide-stop ,(format " %s 停止 " (self/glyph "\uF04D" "■"))
+                          self/ide-stop "停止 (Ctrl+F2)" self-ide-toolbar-stop)
+                (ide-search ,(format " %s 搜索 " (self/glyph "\uF002" "?"))
+                            self/ide-search-everywhere
+                            "Search Everywhere (Ctrl+Shift+P)" self-ide-toolbar)
+                (ide-term ,(format " %s 终端 " (self/glyph "\uF120" ">"))
+                          self/ide-tool-terminal
+                          "终端 (Alt+F12)" self-ide-toolbar)))))
+        (setq self/ide--toolbar-left-key (cons proj gui-p)
+              self/ide--toolbar-left-cache items)
+        items))))
 
 (defun self/ide-toolbar-right ()
-  "顶栏右段：分支与设置。"
-  (let ((branch (self/ide--toolbar-branch-name)))
-    (self/ide--toolbar-buttons
-     `((ide-branch ,(if branch (format " %s " branch) " Git ")
-                   self/ide-tool-git "Git (Alt+9)" self-ide-toolbar)
-       (ide-settings " 设置 " self/ide-settings
-                     "设置 (Ctrl+Alt+S)" self-ide-toolbar)))))
+  "顶栏右段：分支与设置（按分支名与帧类型缓存）。"
+  (let ((branch (or (self/ide--toolbar-branch-name) "Git"))
+        (gui-p (and (display-graphic-p) t)))
+    (if (and self/ide--toolbar-right-cache
+             (equal branch (car-safe self/ide--toolbar-right-key))
+             (eq gui-p (cdr-safe self/ide--toolbar-right-key)))
+        self/ide--toolbar-right-cache
+      (let ((items
+             (self/ide--toolbar-buttons
+              `((ide-branch ,(format " %s %s "
+                                     (self/glyph "\uF126" "⎇")
+                                     branch)
+                            self/ide-tool-git "Git (Alt+9)" self-ide-toolbar-accent)
+                (ide-settings ,(format " %s 设置 " (self/glyph "\uF013" "⚙"))
+                              self/ide-settings
+                              "设置 (Ctrl+Alt+S)" self-ide-toolbar)))))
+        (setq self/ide--toolbar-right-key (cons branch gui-p)
+              self/ide--toolbar-right-cache items)
+        items))))
 
 ;; tab-bar-show 是数字时表示「帧标签个数超过它才显示」。
 ;; 平时只有一个帧标签，写成 1 会把整条工具栏藏掉。t 才是始终显示。
@@ -528,7 +624,7 @@ FACE 再包一层 `:inherit'，不动既有选中态底色逻辑。"
 (add-hook 'window-buffer-change-functions #'self/ide--on-window-buffer-change)
 
 (add-hook 'enable-theme-functions #'self/ide--apply-newui 'append)
-(dolist (lib '(treemacs diff-hl corfu vertico flymake))
+(dolist (lib '(treemacs diff-hl corfu vertico flymake eldoc-box))
   (with-eval-after-load lib
     (self/ide--apply-newui-faces)))
 (self/ide--apply-newui)

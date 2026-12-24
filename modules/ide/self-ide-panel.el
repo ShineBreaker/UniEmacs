@@ -35,6 +35,7 @@
 
 (require 'self-lib)
 
+(defvar self/binding--index)
 (declare-function self/binding--record "self-keys" (entry))
 (declare-function self/open-terminal "self-terminal")
 (declare-function self--terminal-existing-buffer "self-terminal")
@@ -78,6 +79,22 @@
 ;; 直接调 treemacs--restore，persistence 缺位即 void-function（daemon
 ;; 日志里 tag-follow timer 报的正是这个）。伞特性 require 一次兜住
 ;; 全部 inline 调用点，ide 档启动也本就要开树。
+(defun self/ide--treemacs-polish ()
+  "消除 Treemacs 右缘截断箭头噪音并微调行距，贴近 IDEA New UI 项目树。"
+  (let ((dt (make-display-table)))
+    (set-display-table-slot dt 'truncation ?…)
+    (setq-local buffer-display-table dt))
+  (setq-local line-spacing 0.14
+              fringe-indicator-alist '((truncation nil nil)
+                                       (continuation nil nil))))
+
+(defun self/ide--treemacs-ignore-p (filename _abs-path)
+  "在项目树里静默过滤编译产物与本地沙箱目录。"
+  (or (string-suffix-p ".elc" filename)
+      (member filename '(".sandbox" ".sandbox-gui" "__pycache__" ".DS_Store"))))
+
+(defvar treemacs-ignored-file-predicates)
+
 (use-package treemacs
   :custom
   (treemacs-width 30)                    ; 约 30 列，接近 IDE 侧栏宽度
@@ -104,6 +121,8 @@
   ;; completing-read（batch 直接 EOF，交互式启动弹问）。传符号直命中
   ;; memq 分支完成 setup，与 indent-guide 那条注释同一个坑。
   (treemacs-git-mode 'deferred)          ; 异步 Git 状态，不卡打开
+  (add-to-list 'treemacs-ignored-file-predicates #'self/ide--treemacs-ignore-p)
+  (add-hook 'treemacs-mode-hook #'self/ide--treemacs-polish)
   ;; nerd-icons 主题须在 treemacs 本体加载后切换。
   (require 'treemacs-nerd-icons)
   (treemacs-load-theme "nerd-icons")
@@ -204,11 +223,7 @@ keymap-global-set 换实际绑定；`self:binding-spec' 已有条目时就地改
 GROUP，缺省归入 IDEA 键位组），保证 `<f1> ?' 帮助页与重复声明检查
 都覆盖这条键。Which-key 描述走 `self/binding--register-which-key'。"
   (keymap-global-set key command)
-  (let ((entry (seq-find
-                (lambda (item)
-                  (and (equal key (plist-get item :key))
-                       (eq (or (plist-get item :mode) 'global) 'global)))
-                self:binding-spec)))
+  (let ((entry (gethash (cons key 'global) self/binding--index)))
     (if entry
         (progn
           (plist-put entry :command command)

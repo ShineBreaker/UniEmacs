@@ -63,7 +63,7 @@
 ;;   which-key 本体与其中文描述的注册机制在 self-keys；本模块负责它在屏幕上
 ;;   怎么呈现：触屏没有 C-h，故自绘一页「[ 上一页 ] [ 下一页 ]」胶囊按钮，
 ;;   并把 tap 事件按前缀+mouse 的组合序列分发过去。桌面端由 which-key 原生翻页
-;;   不依赖这层，但它无平台副作用，故按档位（portable / standard）而非平台归属。
+;;   不依赖这层，但它无平台副作用，故按档位（portable / standard / ide）而非平台归属。
 
 ;;; Code:
 
@@ -83,9 +83,10 @@
 
 ;; ─── 本地化纯数据（data/*.el） ────────────────────────────────────────
 
-;; 本地化数据目录归 core/self-lib.el 定义（路径常量的唯一真相源），
+;; 本地化数据目录与仓库根目录归 core/self-lib.el / early-init.el 定义，
 ;; 这里只声明不赋值。
 (defvar self:i18n-data-directory)
+(defvar self:repo)
 
 (defconst self:i18n-data-files
   '("which-key-zh.el" "context-menu-zh.el" "help-zh.el")
@@ -439,12 +440,11 @@ cons 格，BINDING 若是子 keymap 则递归下去，PROPS 里只有 :help 的�
 (defun self/open-config-source ()
   "打开本配置的架构设计文档（IDE「设置」的等价入口）。
 交互命令：`M-x self/open-config-source'，键位 `C-c h c' 与 `C-,'。
-
-移植改动：桌面配置在这里打开它的 literate 真理源；本仓库没有单一真理源
-文件（配置是 modules/ 下的多个模块 + AGENTS.md 规范），故改指向
-docs/architecture.md——它是「想知道某个模块为什么这么切」的入口。"
+基于 `self:repo'（而非 `user-emacs-directory'）解析路径，分体部署时
+同样直达仓库内的 docs/architecture.md。"
   (interactive)
-  (find-file (expand-file-name "docs/architecture.md" user-emacs-directory)))
+  (find-file (expand-file-name "docs/architecture.md"
+                               (or self:repo user-emacs-directory))))
 
 ;; ─── Which-key 中文化 ─────────────────────────────────────────────────
 

@@ -84,6 +84,7 @@
 
 (declare-function self/which-key-next-page "self-help-zh")
 (declare-function self/glyph "self-glyph")
+(declare-function self/glyph-nf-p "self-glyph")
 (declare-function consult-org-heading "consult")
 (declare-function consult-imenu "consult")
 (declare-function consult-line "consult")
@@ -149,17 +150,37 @@ mode 重复激活不会叠加同一钮组）。"
   :type 'integer
   :group 'self)
 
+(defvar self/mode-line--buttons-cache (make-vector 4 nil)
+  "右端按钮串 4 槽位缓存：下标 (dired-p*2 + nf-p) → propertized 串。
+零 cons 分配、避免每次 redisplay 滚动帧重复创建 5 份 mouse-map keymap。")
+
+(defvar self/mode-line--right-part-cache nil
+  "右端整体（弹性空格 + 按钮串）缓存：#(BTNS PAD RESULT)。")
+
 (defun self/mode-line--buttons ()
-  "右端按钮组串。dired 下省去首项 M-x：该场景局部文件操作钮已占满
-宽度（40 列下仅余 2 列），且文件管理时 M-x 需求低。"
-  (mapconcat #'self/mode-line--button
-             (if (derived-mode-p 'dired-mode)
-                 (cdr self/mode-line--right-buttons)
-               self/mode-line--right-buttons)
-             nil))
+  "右端按钮组串（带缓存）。dired 下省去首项 M-x：该场景局部文件操作钮
+已占满宽度（40 列下仅余 2 列），且文件管理时 M-x 需求低。"
+  (let* ((dired-p (derived-mode-p 'dired-mode))
+         (nf-p (self/glyph-nf-p))
+         (idx (+ (if dired-p 2 0) (if nf-p 1 0))))
+    (or (aref self/mode-line--buttons-cache idx)
+        (let ((built (mapconcat #'self/mode-line--button
+                                (if dired-p
+                                    (cdr self/mode-line--right-buttons)
+                                  self/mode-line--right-buttons)
+                                nil)))
+          (aset self/mode-line--buttons-cache idx built)
+          built))))
+
+(defun self/mode-line--clear-buttons-cache (&rest _)
+  "主题切换后清空移动端右端按钮与对齐缓存。"
+  (fillarray self/mode-line--buttons-cache nil)
+  (setq self/mode-line--right-part-cache nil))
+
+(add-hook 'enable-theme-functions #'self/mode-line--clear-buttons-cache)
 
 (defun self/mode-line--right-part ()
-  "mode-line 右端整体：弹性空格 + 按钮串。
+  "mode-line 右端整体：弹性空格 + 按钮串（按按钮串与边距缓存，零逐帧分配）。
 一次构造按钮串并复用其宽度——弹性空格与按钮串原先是两个 :eval，
 每次重绘会把整组按钮（含各自新建的 mouse-map keymap）构造两遍。
 
@@ -168,14 +189,20 @@ mode 重复激活不会叠加同一钮组）。"
 宽，尾钮单元越出文本区右缘、落在 fringe 上的 tap 不派发（真机 × 右侧
 约 1/4 不可点）；改以 `right'（文本区右缘）为参照，宽度按当前宽度表
 （GUI 与 advance 一致，NF 校验模式已同步置 2）。"
-  (let ((btns (self/mode-line--buttons)))
-    (concat
-     (propertize
-      " " 'display
-      `(space . (:align-to
-                 (- right ,(+ (string-width btns)
-                              self/mode-line-edge-padding)))))
-     btns)))
+  (let ((btns (self/mode-line--buttons))
+        (pad self/mode-line-edge-padding)
+        (cache self/mode-line--right-part-cache))
+    (if (and cache
+             (eq btns (aref cache 0))
+             (eql pad (aref cache 1)))
+        (aref cache 2)
+      (let ((res (concat
+                  (propertize
+                   " " 'display
+                   `(space . (:align-to (- right ,(+ (string-width btns) pad)))))
+                  btns)))
+        (setq self/mode-line--right-part-cache (vector btns pad res))
+        res))))
 
 (defun self/mode-line--mode-name ()
   "mode-name，超 12 列截断（窄屏防挤出右端按钮）。"

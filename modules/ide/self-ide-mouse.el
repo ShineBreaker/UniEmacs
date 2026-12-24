@@ -67,7 +67,7 @@
 (declare-function self/tabs-close-buffer "self-tabline" (&optional window buffer))
 (declare-function self/tabs-next "self-tabline" (&optional arg))
 (declare-function self/tabs-previous "self-tabline" (&optional arg))
-(declare-function eldoc-box-help-at-point "eldoc-box")
+(declare-function eldoc-print-current-symbol-info "eldoc" (&optional interactive))
 (declare-function mouse-drag-line "mouse" (start-event line))
 (declare-function mouse-drag-vertical-line "mouse" (start-event))
 (declare-function mouse-drag-mode-line "mouse" (start-event))
@@ -132,14 +132,15 @@
     hit))
 
 (defun self/ide--hover-show (win point)
-  "在 WIN 的 POINT 位置触发 eldoc-box 文档浮窗。"
+  "在 WIN 的 POINT 位置触发 ElDoc 文档浮窗。"
   (save-selected-window
     (select-window win)
     (with-current-buffer (window-buffer win)
       (save-excursion
         (goto-char point)
         (when (require 'eldoc-box nil t)
-          (eldoc-box-help-at-point))))))
+          (require 'eldoc)
+          (eldoc-print-current-symbol-info t))))))
 
 ;; Platform: gui
 (defun self/ide--hover-tick ()
@@ -171,8 +172,10 @@
               (self/ide--hover-show win pt))))))))
 
 (defvar self:ide--hover-timer
-  (run-with-idle-timer 0.7 t #'self/ide--hover-tick)
-  "鼠标静止 0.7s 触发文档浮窗的空闲定时器。")
+  (unless noninteractive
+    (when (or (display-graphic-p) (daemonp))
+      (run-with-idle-timer 0.7 t #'self/ide--hover-tick)))
+  "鼠标静止 0.7s 触发文档浮窗的空闲定时器（仅图形界面与 daemon 启用）。")
 
 ;; ─── Shift+滚轮 / 触摸板 tilt：横向滚动 ────────────────────────────
 ;;
@@ -372,7 +375,8 @@ nil）再比较落点像素 x 与行首文本列。落点不在窗口或无 buff
 
 (defun self/ide--gutter-fallback (event)
   "非 gutter 点击回退：优先调用接管前保存的本地 [mouse-1] 命令，否则落光标。"
-  (if (commandp self/ide--original-mouse-1)
+  (if (and (commandp self/ide--original-mouse-1)
+           (not (eq self/ide--original-mouse-1 #'self/ide-gutter-mouse-1)))
       (funcall self/ide--original-mouse-1 event)
     (mouse-set-point event)))
 
@@ -402,16 +406,22 @@ IDEA 点行号槽打断点；Emacs 行号区点击是普通 mouse-1，这里按�
 (defun self/ide--gutter-setup ()
   "prog buffer 启用 `hs-minor-mode'，并接管 gutter 鼠标点击。
 保存原有本地 [mouse-1] 供非 gutter 点击回退；只读缓冲与
-compilation-mode/grep-mode 等特殊模式跳过接管，保留其自身绑定。"
+compilation-mode/grep-mode 等特殊模式跳过接管，保留其自身绑定。
+接管键写在新建的稀疏 map（parent 指向原 local map）上，不写共享的
+major-mode keymap，避免同模式的新 buffer 继承旧 buffer 的绑定。"
   (hs-minor-mode 1)
   (unless (or buffer-read-only
               (derived-mode-p 'compilation-mode 'grep-mode))
     (unless (local-variable-p 'self/ide--original-mouse-1)
-      (setq-local self/ide--original-mouse-1
-                  (lookup-key (current-local-map) [mouse-1]))
-      (local-set-key [mouse-1] #'self/ide-gutter-mouse-1)
-      (local-set-key [S-mouse-1] #'self/ide-gutter-fold-mouse-1)
-      (local-set-key [double-mouse-1] #'self/ide-gutter-double-mouse-1))))
+      (let ((base (current-local-map))
+            (map (make-sparse-keymap)))
+        (setq-local self/ide--original-mouse-1
+                    (and base (lookup-key base [mouse-1])))
+        (when base (set-keymap-parent map base))
+        (define-key map [mouse-1] #'self/ide-gutter-mouse-1)
+        (define-key map [S-mouse-1] #'self/ide-gutter-fold-mouse-1)
+        (define-key map [double-mouse-1] #'self/ide-gutter-double-mouse-1)
+        (use-local-map map)))))
 
 (add-hook 'prog-mode-hook #'self/ide--gutter-setup)
 

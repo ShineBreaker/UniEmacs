@@ -13,9 +13,10 @@
 ;; · 全局命令按钮 → 官方 tool-bar（self-bar.el 安装，底部）
 ;; · buffer/窗口控制 → mode-line（self-ui-touch.el）
 ;;
-;; 本模块还提供供其他模块复用的触屏基建：widget 是/否确认面板
-;; `self/touch-confirm'（替代键盘 y-or-n）、dired 触屏改造与标题双击折叠
-;; 处理器 `self/touch-mouse-1'（org / outline 标题行切换子树）。
+;; 本模块还提供供其他模块复用的触屏基建：胶囊按钮是/否确认面板
+;; `self/touch-confirm'（替代键盘 y-or-n）与标题双击折叠处理器
+;; `self/touch-mouse-1'（org / outline 标题行切换子树）；Dired 触屏改造在
+;; `modules/touch/self-dired-touch.el'。
 ;;
 ;; 加载顺序：本模块必须先于 self-org——org 的操作面板直接
 ;; `define-derived-mode' 自 `self/touch-confirm-mode'。反向的
@@ -205,30 +206,57 @@ outline 模式切换子节点。"
 
 (define-derived-mode self/touch-confirm-mode special-mode "确认"
   "触屏确认面板。"
-  (setq-local touch-screen-display-keyboard nil))
+  (display-line-numbers-mode -1)
+  (setq-local global-hl-line-mode nil)
+  (when (fboundp 'hl-line-mode)
+    (hl-line-mode -1))
+  (setq-local line-spacing 0.30
+              cursor-type nil
+              left-margin-width 2
+              right-margin-width 2
+              touch-screen-display-keyboard nil))
+
+(defun self/touch--confirm-pill (label action primary-p)
+  "构造确认面板胶囊按钮。"
+  (let* ((dark (eq (frame-parameter nil 'background-mode) 'dark))
+         (bg (cond (primary-p (if dark "#36a682" "#26735c"))
+                   (dark "#1c223b")
+                   (t "#ebe2d3")))
+         (fg (cond (primary-p (if dark "#061812" "#ffffff"))
+                   (dark "#c6cee6")
+                   (t "#454039")))
+         (map (make-sparse-keymap))
+         (cmd (lambda () (interactive) (funcall action))))
+    (define-key map [mouse-1] cmd)
+    (define-key map [mouse-2] cmd)
+    (define-key map (kbd "RET") cmd)
+    (propertize label
+                'face `(:background ,bg :foreground ,fg
+                        :weight ,(if primary-p 'bold 'medium)
+                        :height 0.96
+                        :box (:line-width (10 . 5) :color ,bg))
+                'mouse-face 'highlight
+                'keymap map
+                'pointer 'hand)))
 
 (defun self/touch-confirm (title action)
   "当前窗弹确认面板：TITLE 提示，点「确认」执行 ACTION（零参函数）。"
   (switch-to-buffer (get-buffer-create "*确认*"))
   (self/touch-confirm-mode)
+  (when (display-graphic-p)
+    (set-window-fringes (selected-window) 0 0)
+    (set-window-margins (selected-window) 2 2))
   (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert "\n  " (propertize title 'face 'bold) "\n\n  ")
-    (widget-create 'item
-                   :tag " 确认 "
-                   :action (lambda (&rest _) (kill-buffer) (funcall action))
-                   :button-face 'bold
-                   :mouse-face 'highlight
-                   :button-prefix "" :button-suffix ""
-                   :format "%[%t%]")
-    (insert "    ")
-    (widget-create 'item
-                   :tag " 取消 "
-                   :action (lambda (&rest _) (kill-buffer))
-                   :button-face 'shadow
-                   :mouse-face 'highlight
-                   :button-prefix "" :button-suffix ""
-                   :format "%[%t%]")
+    (insert "\n\n"
+            (propertize title 'face '(:weight bold :height 1.12))
+            "\n\n\n"
+            (self/touch--confirm-pill
+             "  确认  " (lambda () (kill-buffer) (funcall action)) t)
+            "    "
+            (self/touch--confirm-pill
+             "  取消  " (lambda () (kill-buffer)) nil)
+            "\n")
     (goto-char (point-min))))
 
 ;; ─── modifier-bar 开关 / 打开配置（tool-bar 首尾按钮的命令） ────────
@@ -328,8 +356,8 @@ outline 模式切换子节点。"
 
 ;; ─── 存储权限（App 常规首启授权流） ──────────────────────────────
 ;; 官方把未授权提示挂在启动屏（android-before-splash-screen），本配置
-;; 抑制启动屏改由 dashboard 承接（self-dashboard.el 警示行）；此处只
-;; 提供谓词与请求入口。
+;; 抑制启动屏改由 Flomo 首屏承接（`self/flomo--insert-permission-notice'，
+;; self-flomo.el）；此处只提供谓词与请求入口。
 
 (declare-function android-external-storage-available-p "androidfns.c")
 (declare-function android-display-storage-permission-popup "android-win")

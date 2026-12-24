@@ -16,7 +16,7 @@
 ;;
 ;; 命令分层：
 ;;
-;; · 文件与目录级——`self/git-blame-current-line' 之外的部分都在这里：
+;; · 文件与目录级——暂存、丢弃、贮藏等 Git 操作都在这里：
 ;;   `self/git-stage-current-file'（暂存当前文件）、`self/git-stage-here'
 ;;   （按光标上下文暂存整目录或单个文件）、`self/git-discard-current-file'
 ;;   （丢弃未提交修改，二次确认）。
@@ -312,17 +312,24 @@ Dired 的 `..'/`.' 行显式拒绝（等价暂存整个仓库，超出意图）�
 ;; 归本模块而非 self-editing：diff-hl 的数据源只有 Git，放进编辑模块
 ;; 会让「谁负责版本差异」这件事在两个文件里各答一半。
 
+(defvar-local self/diff-hl--timer nil
+  "当前 buffer 待执行的 diff-hl 空闲刷新 timer（重排前先取消旧的）。")
+
 (defun self/diff-hl-schedule-update ()
   "为当前 buffer 排一个独立的 diff-hl 刷新 timer，不用全局 diff-hl-timer。"
   (when (bound-and-true-p diff-hl-mode)
+    (when (timerp self/diff-hl--timer)
+      (cancel-timer self/diff-hl--timer))
     (let ((buf (current-buffer)))
-      (run-with-idle-timer
-       0 nil
-       (lambda ()
-         (when (buffer-live-p buf)
-           (with-current-buffer buf
-             (when (bound-and-true-p diff-hl-mode)
-               (diff-hl-update)))))))))
+      (setq self/diff-hl--timer
+            (run-with-idle-timer
+             0 nil
+             (lambda ()
+               (when (buffer-live-p buf)
+                 (with-current-buffer buf
+                   (setq self/diff-hl--timer nil)
+                   (when (bound-and-true-p diff-hl-mode)
+                     (diff-hl-update))))))))))
 
 (use-package diff-hl
   :defer t

@@ -83,7 +83,9 @@
 (defvar self/org-roam--pending nil
   "保存后待索引的大文件（合并连续保存，避免每次都同步 parse 全文）。")
 (defvar self/org-roam--flush-timer nil
-  "待索引刷新计时器（去重用；idle 与绝对计时两条路都调 flush）。")
+  "待索引刷新空闲计时器（去重用；idle 与绝对计时两条路都调 flush）。")
+(defvar self/org-roam--fallback-timer nil
+  "待索引刷新绝对兜底计时器，随 flush 一并取消以防残留。")
 
 (defun self/org-roam-update-on-save ()
   "保存 org-roam 文件后增量更新索引。
@@ -98,14 +100,18 @@
         ;; idle 优先（用户停手后才做重活）；绝对计时兜底——Android 功耗
         ;; 管理下 idle timer 疑不触发
         (setq self/org-roam--flush-timer
-              (run-with-idle-timer 3 nil #'self/org-roam-flush-pending))
-        (run-with-timer 15 nil #'self/org-roam-flush-pending)))))
+              (run-with-idle-timer 3 nil #'self/org-roam-flush-pending)
+              self/org-roam--fallback-timer
+              (run-with-timer 15 nil #'self/org-roam-flush-pending))))))
 
 (defun self/org-roam-flush-pending ()
   "把待索引文件写进 org-roam db（幂等，可被 idle/绝对计时/退出钩子调用）。"
   (when (timerp self/org-roam--flush-timer)
     (cancel-timer self/org-roam--flush-timer)
     (setq self/org-roam--flush-timer nil))
+  (when (timerp self/org-roam--fallback-timer)
+    (cancel-timer self/org-roam--fallback-timer)
+    (setq self/org-roam--fallback-timer nil))
   (let ((files (prog1 (nreverse self/org-roam--pending)
                  (setq self/org-roam--pending nil))))
     (when files

@@ -112,7 +112,7 @@
 
 ;; Android 分支（org 操作面板 + appt 提醒）的定义整段包在
 ;; `(when self:android-p …)' 里：面板的父模式 self/touch-confirm-mode 与
-;; self-touch 的键盘面板只在 portable 档加载，standard 档引用它们是 void。
+;; self-touch 的键盘面板只在 portable 档加载，桌面档（standard / ide）引用它们是 void。
 ;; 代价是 byte-compile 时这一块被跳过（加载期条件为假），编译器看不到里面
 ;; 的定义，块内的交叉引用会误报「函数未定义」——故在此逐个显式声明。
 (declare-function self/org-actions-mode "self-org")
@@ -160,8 +160,11 @@
         (insert "#+title: 议程\n\n* 任务\n")))))
 
 ;; 推迟到空闲：Android 上 org 根在 FUSE 共享存储，启动期同步 stat/列目录会
-;; 阻塞首屏；议程与 capture 入口各自已调用 ensure，用户抢先操作也不缺目录。
+;; 阻塞首屏；议程、capture 与 org-agenda 加载入口各自已调用 ensure，用户抢先
+;; 操作也不缺目录或首份议程文件。
 (run-with-idle-timer 1 nil #'self/org--ensure-agenda-file)
+(with-eval-after-load 'org-agenda
+  (self/org--ensure-agenda-file))
 
 ;; ─── 新笔记与收件箱：直接进入编辑（无模板选择） ──────────────────
 
@@ -180,7 +183,7 @@
 (defun self/new-note (&rest _)
   "新建空白笔记并直接开始写。
 在 `self:org-roam-directory' 下创建唯一时间戳 org 文件，不预填模板；
-Android 下拉起系统软键盘。交互命令：M-x self/new-note / 仪表盘「新笔记」。"
+Android 下拉起系统软键盘。交互命令：M-x self/new-note（Flomo 首屏 / 命令面板 / 仪表盘均调用）。"
   (interactive)
   (self/org--ensure-directories)
   (find-file (self/org--new-note-file))
@@ -193,7 +196,7 @@ Android 下拉起系统软键盘。交互命令：M-x self/new-note / 仪表盘�
 ;; Platform: android
 (defun self/inbox-open (&rest _)
   "打开收件箱并定位到末尾，直接续写。
-Android 下拉起系统软键盘。交互命令：M-x self/inbox-open / 仪表盘「收件箱」。"
+Android 下拉起系统软键盘。交互命令：M-x self/inbox-open（Flomo 首屏 / 命令面板 / 仪表盘均调用）。"
   (interactive)
   (self/org--ensure-directories)
   (find-file self:org-inbox-file)
@@ -325,8 +328,8 @@ Android 下拉起系统软键盘。交互命令：M-x self/inbox-open / 仪表�
 
 (defun self/org-capture--agenda-file ()
   "返回本次 capture 的目标 agenda 文件（取 `org-agenda-files' 首项）。
-每次采集现取：目录与文件都可能在本次会话中才被建好/改名。"
-  (self/org--ensure-directories)
+每次采集现取：先补齐目录与首份 agenda/index.org，避免空目录返回 nil。"
+  (self/org--ensure-agenda-file)
   (car (org-agenda-files)))
 
 ;; Platform: android
@@ -412,7 +415,7 @@ org-capture 的模板选择菜单按此顺序显示；Android 档只保留无输
 (defun self/org--sync-directories ()
   "把 org 包变量与 capture 模板同步到当前的 `self:org-directory'。
 注册在 `self/org-relocate-hook'，由 `M-x self/org-relocate' 触发。"
-  (self/org--ensure-directories)
+  (self/org--ensure-agenda-file)
   (when (boundp 'org-directory)
     (setq org-directory self:org-directory))
   (when (boundp 'org-agenda-files)
@@ -605,7 +608,7 @@ TTY 退回 ASCII 表格与 Unicode 子弹；GUI 保留像素细线与 Nerd 子�
 
 (defun self/format-org-src-blocks ()
   "重新格式化当前 buffer 里全部 Org 代码块。
-standard 档走 Apheleia 的异步格式化协议（`org-src-blocks' formatter 由
+standard / ide 档走 Apheleia 的异步格式化协议（`org-src-blocks' formatter 由
 self-prog 注册）；没有 Apheleia 的环境（portable 等）退回按各语言
 缩进规则 `indent-region'。`org-src-for-each-block' 跳过 begin/end
 标记行、只遍历块体，故缩进不会污染结构行。

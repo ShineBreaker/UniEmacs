@@ -91,20 +91,32 @@
                                 (line-end-position))
            t))))
 
+(defun self/ide-blame--available-width ()
+  "计算当前行尾剩余可用列宽，防止行内 blame 撑破窗口出现右缘截断箭头。"
+  (let* ((win (get-buffer-window (current-buffer)))
+         (body (if (window-live-p win) (window-body-width win) 80))
+         (line-w (string-width
+                  (buffer-substring-no-properties
+                   (line-beginning-position) (line-end-position))))
+         (num-w (if (bound-and-true-p display-line-numbers-mode) 6 0)))
+    (min 68 (- body line-w num-w 5))))
+
 (defun self/ide-blame--show (line text)
-  "在第 LINE 行行尾渲染 TEXT；该行有 Flymake 诊断时让位不渲染。"
+  "在第 LINE 行行尾渲染 TEXT；该行有 Flymake 诊断或余宽不足时静默让位。"
   (self/ide-blame--clear)
   (unless (self/ide-blame--line-has-diagnostic-p line)
     (save-excursion
       (goto-char (point-min))
       (forward-line (1- line))
-      (let ((ov (make-overlay (line-end-position) (line-end-position)))
-            (rendered (truncate-string-to-width text 72 nil nil "…")))
-        (overlay-put
-         ov 'after-string
-         (propertize (concat "  " rendered)
-                     'face '(:inherit shadow :slant italic :height 0.9)))
-        (setq self--ide-blame-overlay ov)))))
+      (let ((avail (self/ide-blame--available-width)))
+        (when (>= avail 12)
+          (let ((ov (make-overlay (line-end-position) (line-end-position)))
+                (rendered (truncate-string-to-width text avail nil nil "…")))
+            (overlay-put
+             ov 'after-string
+             (propertize (concat "  " rendered)
+                         'face '(:inherit shadow :slant italic :height 0.9)))
+            (setq self--ide-blame-overlay ov)))))))
 
 ;; ─── porcelain 解析 ────────────────────────────────────────────────
 

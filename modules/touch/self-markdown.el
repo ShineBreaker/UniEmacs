@@ -9,7 +9,7 @@
 ;;           self-touch（`self/touch-no-keyboard'）
 ;;
 ;; 桌面端不走本模块：markdown-mode 的 mode 注册与导出键在
-;; self-langs.el（standard 档），本文件是触屏特化 UX（mode-line 按钮、
+;; self-langs.el（standard / ide 档），本文件是触屏特化 UX（mode-line 按钮、
 ;; view 适配、不唤键盘）。
 ;; Packages: markdown-mode
 ;;
@@ -50,7 +50,7 @@
 (defun self/markdown--cell-plain (text)
   "剥 cell 行内强调标记与链接，供表格渲染显示。"
   (setq text (replace-regexp-in-string "\\\\|" "|" text))
-  (setq text (replace-regexp-in-string "!\\?\\[\\([^]]*\\)\\]([^)]*)" "\\1" text))
+  (setq text (replace-regexp-in-string "!?\\[\\([^]]*\\)\\]([^)]*)" "\\1" text))
   (dolist (re '("\\*\\*\\([^*]+\\)\\*\\*" "__\\([^_]+\\)__"
                 "~~\\([^~]+\\)~~" "==\\([^=]+\\)==" "\\*\\([^*]+\\)\\*"))
     (setq text (replace-regexp-in-string re "\\1" text)))
@@ -317,10 +317,8 @@ KEEP-POS 为起始行文本时，生成后把该 buffer 的窗滚回此行。"
       (if (buffer-live-p self/markdown--src-buffer)
           (switch-to-buffer self/markdown--src-buffer)
         (kill-current-buffer))
-    ;; 编辑 buffer → 生成展示 buffer 并同窗显示
-    (set-window-buffer
-     (selected-window)
-     (self/markdown--view-generate (current-buffer)))))
+    ;; 编辑 buffer → 生成展示 buffer 并同窗切换
+    (switch-to-buffer (self/markdown--view-generate (current-buffer)))))
 
 ;; ─── mode-line 钮（dired 先例） ─────────────────────────────────────
 

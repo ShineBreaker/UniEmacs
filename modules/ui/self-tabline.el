@@ -78,8 +78,31 @@
   '(space :width (0) :height (+ height (8)) :ascent 75)
   "零宽标签高度 spacer；恢复原 4px box 提供的上下留白。")
 
+(defvar-local self/tab-line--name-key-name nil
+  "缓存键：上次计算标签名时的 `buffer-name'。")
+(defvar-local self/tab-line--name-key-file nil
+  "缓存键：上次计算标签名时的 `buffer-file-name'。")
+(defvar-local self/tab-line--name-key-mode nil
+  "缓存键：上次计算标签名时的 `major-mode'。")
+(defvar-local self/tab-line--name-key-mod :init
+  "缓存键：上次计算标签名时的修改标志。")
 (defvar-local self/tab-line--name-cache nil
   "当前 buffer 的 tab-line 标签名缓存。")
+
+;; 选中/未选中双槽缓存：同一 buffer 同时出现在两个分屏且仅一处被选中时，
+;; 两个状态各自命中缓存，不会每次 redisplay 相互顶掉。
+(defvar-local self/tab-line--fmt-selected nil
+  "当前 buffer 选中态格式化缓存：#(NAME FACE CLOSE-BTN RENDERED)。")
+(defvar-local self/tab-line--fmt-inactive nil
+  "当前 buffer 非选中态格式化缓存：#(NAME FACE RENDERED)。")
+
+(defconst self/tab-line--help-selected
+  "当前标签:鼠标中键关闭,右键打开菜单"
+  "选中标签的鼠标悬停提示。")
+
+(defconst self/tab-line--help-inactive
+  "左键切换标签,鼠标中键关闭,右键打开菜单"
+  "非选中标签的鼠标悬停提示。")
 
 (defvar-local self--dired-panel-p nil
   "非 nil 表示本 Dired buffer 是左侧文件面板，不占标签位。
@@ -215,68 +238,96 @@ Emacs 的 safe_call 静音）；dead frame 的参数随之销毁，无需再清�
 
 (defun self/tab-line-tab-name (buffer &optional _buffers)
   "生成 BUFFER 的标签名（图标 + 名称 + 修改标记）。
-标签名按 buffer 名、文件名、major-mode 与修改状态组成的 key 缓存到
-`self/tab-line--name-cache'，未变化时直接复用，避免每次 redisplay 重复
-做截断与图标查询。"
+按 buffer 名、文件名、major-mode 与修改状态四项标量缓存，未变化时零分配
+直接复用，避免每次 redisplay 重复截断与查图标。"
   (with-current-buffer buffer
-    (let ((key (list (buffer-name) buffer-file-name major-mode
-                     (buffer-modified-p))))
-      (if (equal key (car-safe self/tab-line--name-cache))
-          (cdr self/tab-line--name-cache)
+    (let ((bname (buffer-name))
+          (mod (buffer-modified-p)))
+      (if (and self/tab-line--name-cache
+               (eq bname self/tab-line--name-key-name)
+               (eq buffer-file-name self/tab-line--name-key-file)
+               (eq major-mode self/tab-line--name-key-mode)
+               (eq mod self/tab-line--name-key-mod))
+          self/tab-line--name-cache
         (let* ((name (truncate-string-to-width
-                      (buffer-name)
-                      self:tabs-name-max-width 0 nil t))
+                      bname self:tabs-name-max-width 0 nil t))
                (icon (when self:nerd-icons-available
                        (nerd-icons-icon-for-buffer)))
                (prefix (if (and (stringp icon)
                                 (not (string-empty-p icon)))
                            (concat icon " ")
                          ""))
-               (suffix (if (buffer-modified-p) " ●" ""))
+               (suffix (if mod " ●" ""))
                (label (concat prefix name suffix)))
-          (setq self/tab-line--name-cache (cons key label))
+          (setq self/tab-line--name-key-name bname
+                self/tab-line--name-key-file buffer-file-name
+                self/tab-line--name-key-mode major-mode
+                self/tab-line--name-key-mod mod
+                self/tab-line--name-cache label)
           label)))))
 
+(defun self/tab-line--build-formatted (tab name face selected-p)
+  "按 NAME、FACE 与 SELECTED-P 构造单个 TAB 的完整渲染串。"
+  (let* ((safe-name (if (string-search "%" name)
+                        (string-replace "%" "%%" name)
+                      name))
+         (render-face
+          (if (and (listp face) (not (keywordp (car-safe face))))
+              (cons '(:box nil) face)
+            (list '(:box nil) face)))
+         (spacer (propertize " "
+                             'face render-face
+                             'display self:tab-line-height-display))
+         (label (propertize (concat " " safe-name " ")
+                            'face render-face
+                            'mouse-face (unless selected-p 'tab-line-highlight)
+                            'help-echo (if selected-p
+                                           self/tab-line--help-selected
+                                         self/tab-line--help-inactive)
+                            'keymap tab-line-tab-map
+                            'follow-link 'ignore))
+         (close (when selected-p
+                  (let ((button (copy-sequence tab-line-close-button)))
+                    (add-face-text-property
+                     0 (length button) render-face t button)
+                    button)))
+         (rendered (concat spacer label close)))
+    (add-text-properties
+     0 (length rendered)
+     (if selected-p (list 'tab tab 'selected t) (list 'tab tab))
+     rendered)
+    rendered))
+
 (defun self/tab-line-tab-name-format (tab tabs)
-  "以接近 IDE 的样式格式化 TAB（设计取舍见文件头 Commentary）。"
+  "以接近 IDE 的样式格式化 TAB（设计取舍见文件头 Commentary）。
+热路径在每个 buffer 上分选中/非选中双槽缓存渲染串，输入未变时零分配复用。"
   (let* ((selected-p (eq tab (window-buffer)))
          (name (funcall tab-line-tab-name-function tab tabs))
-         (face (if selected-p 'tab-line-tab-current 'tab-line-tab-inactive))
-         (label
-          (propertize (concat " " (string-replace "%" "%%" name) " ")
-                      'mouse-face (unless selected-p 'tab-line-highlight)
-                      'help-echo (concat (if selected-p "当前标签:" "左键切换标签,")
-                                         "鼠标中键关闭,右键打开菜单"))))
+         (face (if selected-p 'tab-line-tab-current 'tab-line-tab-inactive)))
     (dolist (fn tab-line-tab-face-functions)
       (setq face (funcall fn tab tabs face t selected-p)))
-    (let* ((render-face
-            (if (and (listp face) (not (keywordp (car-safe face))))
-                (cons '(:box nil) face)
-              (list '(:box nil) face)))
-           (spacer
-            (propertize " "
-                        'face render-face
-                        'display self:tab-line-height-display))
-           (close (when selected-p
-                    (let ((button (copy-sequence tab-line-close-button)))
-                      (add-face-text-property
-                       0 (length button) render-face t button)
-                      button)))
-           (rendered
-            (concat
-             spacer
-             (propertize label
-                         'face render-face
-                         'keymap tab-line-tab-map
-                         'follow-link 'ignore)
-             close)))
-      (add-text-properties
-       0 (length rendered)
-       (if selected-p
-           (list 'tab tab 'selected t)
-         (list 'tab tab))
-       rendered)
-      rendered)))
+    (if (not (bufferp tab))
+        (self/tab-line--build-formatted tab name face selected-p)
+      (let ((cache (buffer-local-value
+                    (if selected-p
+                        'self/tab-line--fmt-selected
+                      'self/tab-line--fmt-inactive)
+                    tab)))
+        (if (and cache
+                 (eq name (aref cache 0))
+                 (equal face (aref cache 1))
+                 (or (not selected-p)
+                     (eq tab-line-close-button (aref cache 2))))
+            (aref cache (if selected-p 3 2))
+          (let ((rendered (self/tab-line--build-formatted
+                           tab name face selected-p)))
+            (with-current-buffer tab
+              (if selected-p
+                  (setq self/tab-line--fmt-selected
+                        (vector name face tab-line-close-button rendered))
+                (setq self/tab-line--fmt-inactive
+                      (vector name face rendered))))
+            rendered))))))
 
 ;; ─── 按钮与 Face ───────────────────────────────────────────────────
 
@@ -284,19 +335,19 @@ Emacs 的 safe_call 静音）；dead frame 的参数随之销毁，无需再清�
   "应用统一的标签栏按钮文本样式。
 关闭按钮悬停继承 error（警示红），滚动按钮悬停继承 mode-line-highlight。"
   (setq tab-line-close-button
-        (propertize "x "
+        (propertize "× "
                     'rear-nonsticky nil
                     'keymap tab-line-tab-close-map
                     'mouse-face 'tab-line-close-highlight
                     'help-echo "关闭标签")
         tab-line-left-button
-        (propertize " < "
+        (propertize " ‹ "
                     'rear-nonsticky nil
                     'keymap tab-line-left-map
                     'mouse-face 'tab-line-highlight
                     'help-echo "向左滚动标签栏")
         tab-line-right-button
-        (propertize " > "
+        (propertize " › "
                     'rear-nonsticky nil
                     'keymap tab-line-right-map
                     'mouse-face 'tab-line-highlight
@@ -343,14 +394,19 @@ Emacs 的 safe_call 静音）；dead frame 的参数随之销毁，无需再清�
 ;; 统一交给这个函数在主题加载/切换时重算（enable-theme-functions）。
 ;; palette 取不到色时保留既有属性，不改 face。
 (defun self/apply-tab-line-divider (&rest _)
-  "按当前主题重算标签栏下缘的横线（挂在 `enable-theme-functions' 上）。"
+  "按当前主题重算标签栏下缘的横线与当前标签强调底线（挂在 `enable-theme-functions' 上）。"
   (when-let* ((border (self/terminal-theme-color 'border))
               (bg (self/terminal-theme-color 'bg-main)))
-    (dolist (face '(tab-line tab-line-tab-current tab-line-tab-inactive
-                             tab-line-highlight tab-line-close-highlight))
-      (set-face-attribute face nil
-                          :underline (list :color (self--mix-color border bg 0.5)
-                                           :position t)))))
+    (let ((muted-line (self--mix-color border bg 0.5))
+          (accent (or (self/terminal-theme-color 'blue-cooler)
+                      (self/terminal-theme-color 'fg-link)
+                      border)))
+      (dolist (face '(tab-line tab-line-tab-inactive
+                               tab-line-highlight tab-line-close-highlight))
+        (set-face-attribute face nil
+                            :underline (list :color muted-line :position t)))
+      (set-face-attribute 'tab-line-tab-current nil
+                          :underline (list :color accent :position t)))))
 
 (add-hook 'enable-theme-functions #'self/apply-tab-line-divider)
 
@@ -439,16 +495,32 @@ BUFFER 的唯一调用方 mouse 回调已先行存活检查，不再重复守卫
     (when (buffer-live-p buffer)
       (self/tabs-close-buffer (self--tabs-target-window) buffer))))
 
+(defun self/tab-line-middle-click-close (event)
+  "在标签上按鼠标中键关闭对应标签（兑现 help-echo 的中键关闭承诺）。"
+  (interactive "e")
+  (let* ((posn (event-start event))
+         (win (posn-window posn))
+         (spot (posn-string posn))
+         (tab (and (consp spot)
+                   (stringp (car spot))
+                   (get-text-property (cdr spot) 'tab (car spot)))))
+    (when (and (window-live-p win) (buffer-live-p tab))
+      (self/tabs-close-buffer win tab))))
+
+(define-key tab-line-tab-map [tab-line mouse-2] #'self/tab-line-middle-click-close)
+(define-key tab-line-tab-map [mouse-2] #'self/tab-line-middle-click-close)
+
 (defun self/tabs-move (&optional arg)
   "把当前标签在 frame 标签列表中移动 ARG 位（正向后移，负值前移）。"
   (interactive "p")
   (let* ((frame (selected-frame))
          (buffers (self--tabs-get-frame-buffer-list frame))
+         (len (length buffers))
          (buffer (current-buffer))
          (pos (seq-position buffers buffer)))
-    (when (and pos (> (length buffers) 1))
-      (let* ((rest (delq buffer buffers))
-             (new-pos (mod (+ pos (or arg 1)) (length buffers))))
+    (when (and pos (> len 1))
+      (let* ((rest (remq buffer buffers))
+             (new-pos (mod (+ pos (or arg 1)) len)))
         (self--tabs-set-frame-buffer-list
          (append (seq-take rest new-pos)
                  (list buffer)

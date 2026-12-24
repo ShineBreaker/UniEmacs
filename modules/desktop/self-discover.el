@@ -29,7 +29,7 @@
 ;;
 ;; self-editing 是四档共用底座（minimal 也加载），它的内容是「编辑就该
 ;; 有的基础体感」；本模块是「按 Emacs 语义重学一遍」的选修面，只被
-;; standard / ide 勾选。合进去会让 minimal 背上它不需要的键位面。
+;; standard 档勾选。合进去会让 minimal 背上它不需要的键位面。
 ;;
 ;; ─── 使用指引 ────────────────────────────────────────────────────────
 ;;
@@ -85,22 +85,91 @@
 ;;
 ;; 把 buffer 暂时收窄到选区/函数/页来专注编辑，其余文本隐身但完好。
 ;; C-x n t 是本模块新增的 DWIM 开关：已窄化则恢复，有选区收窄到选区，
-;; 否则收窄到当前函数。
+;; 否则收窄到当前函数。窄化期间顶部 header-line 浮现柔和聚焦提示条，
+;; 明确标出隐藏行数并提供一键点击恢复，彻底消除新手「内容去哪了」的不安。
 
 (self/declare-binding-group "C-x n" "窄化 (Narrowing)")
 
+(defvar-local self/narrow--saved-header nil
+  "窄化前保存的 `header-line-format'，恢复全缓冲时原样还原。")
+(defvar-local self/narrow--header-active nil
+  "当前 buffer 是否已挂上窄化聚焦提示条。")
+(defvar-local self/narrow--banner-bounds nil
+  "上次构造窄化顶栏时的 `(point-min point-max . buffer-chars-modified-tick)'。")
+(defvar-local self/narrow--banner-string ""
+  "缓存好的窄化聚焦顶栏静态串，redisplay 直接读取，零扫描、零分配。")
+
+(defconst self/narrow--banner-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [header-line mouse-1] #'self/widen)
+    map)
+  "窄化聚焦顶栏恢复按钮共用的静态键图。")
+
+(defun self/narrow--build-banner ()
+  "一次性计算当前窄化范围的聚焦顶栏字符串（不在 redisplay 中调用）。"
+  (let* ((pmin (point-min))
+         (pmax (point-max))
+         (beg-line (line-number-at-pos pmin t))
+         (end-line (line-number-at-pos pmax t))
+         (total (save-restriction
+                  (widen)
+                  (line-number-at-pos (point-max) t)))
+         (hidden (max 0 (- total (1+ (- end-line beg-line))))))
+    (concat
+     (propertize "  ◈ 窄化聚焦 " 'face '(:inherit warning :weight bold))
+     (propertize (format "第 %d–%d 行 · 其余 %d 行已安全隐藏  "
+                         beg-line end-line hidden)
+                 'face 'shadow)
+     (propertize "[恢复全缓冲 C-x n w]"
+                 'face '(:inherit link :weight bold)
+                 'mouse-face 'highlight
+                 'local-map self/narrow--banner-map
+                 'help-echo "点击或按 C-x n w 恢复完整缓冲区"))))
+
+(defun self/narrow--sync-banner (&rest _)
+  "同步窄化聚焦顶栏；未窄化时仅做一次 O(1) 布尔判断即返回。
+不依赖对 C 原语 `narrow-to-region'/`widen' 挂 advice（字节编译后会生成
+直调字节码绕过 advice），改为在命令入口与 `post-command-hook' 同步状态，
+并把顶栏缓存成静态字符串，彻底消除 redisplay 期扫描与分配。"
+  (if (buffer-narrowed-p)
+      (let ((sig (list (point-min) (point-max) (buffer-chars-modified-tick))))
+        (unless (and self/narrow--header-active
+                     (equal sig self/narrow--banner-bounds))
+          (unless self/narrow--header-active
+            (setq self/narrow--saved-header header-line-format
+                  self/narrow--header-active t))
+          (setq self/narrow--banner-bounds sig
+                self/narrow--banner-string (self/narrow--build-banner)
+                header-line-format self/narrow--banner-string)))
+    (when self/narrow--header-active
+      (setq header-line-format self/narrow--saved-header
+            self/narrow--saved-header nil
+            self/narrow--header-active nil
+            self/narrow--banner-bounds nil
+            self/narrow--banner-string ""))))
+
+(add-hook 'post-command-hook #'self/narrow--sync-banner)
+
+(defun self/widen ()
+  "恢复全缓冲并立即撤下窄化聚焦顶栏。
+交互命令：M-x self/widen，也绑在 C-x n w 与聚焦顶栏点击按钮。"
+  (interactive)
+  (widen)
+  (self/narrow--sync-banner))
+
 (defun self/narrow-dwim ()
-  "窄化/恢复切换：已窄化则 `widen'；有选区收窄到选区；否则收窄到当前函数。
+  "窄化/恢复切换：已窄化则恢复；有选区收窄到选区；否则收窄到当前函数。
 交互命令：M-x self/narrow-dwim，也绑在 C-x n t。"
   (interactive)
   (cond
    ((buffer-narrowed-p) (widen))
    ((use-region-p) (narrow-to-region (region-beginning) (region-end)))
-   (t (narrow-to-defun))))
+   (t (narrow-to-defun)))
+  (self/narrow--sync-banner))
 
 (self/bind "C-x n n" #'narrow-to-region "窄化到选区" "窄化")
 (self/bind "C-x n d" #'narrow-to-defun "窄化到函数" "窄化")
-(self/bind "C-x n w" #'widen "恢复全缓冲" "窄化")
+(self/bind "C-x n w" #'self/widen "恢复全缓冲" "窄化")
 (self/bind "C-x n p" #'narrow-to-page "窄化到页" "窄化")
 (self/bind "C-x n g" #'goto-line-relative "窄化内跳行" "窄化")
 (self/bind "C-x n t" #'self/narrow-dwim "窄化/恢复切换" "窄化")
@@ -163,14 +232,51 @@
 ;;
 ;; 间接缓冲与原 buffer 共享同一份文本，但各有自己的光标、窄化与选区：
 ;; 同一文件「全览 + 窄化到某函数」两个视图就靠它。C-x 4 c 在其他窗口
-;; 克隆（内建），C-x 4 n 在当前窗口克隆（本模块新增）。
+;; 克隆（内建），C-x 4 n 在当前窗口克隆，C-x 4 i 一键打开「对照窄化视图」。
 
 (self/declare-binding-group "C-x 4" "其他窗口 / Frame")
 
+(defun self/clone-focus-side-by-side ()
+  "把当前文件克隆为侧窗间接缓冲并窄化到当前函数/选区。
+左右两窗实时共享同一份文本（任意一边编辑另一边立刻同步），但各自
+拥有独立的光标、折叠与窄化范围——Emacs 独有的活体多视图能力。
+交互命令：M-x self/clone-focus-side-by-side，也绑在 C-x 4 i。"
+  (interactive)
+  (let ((beg (and (use-region-p) (region-beginning)))
+        (end (and (use-region-p) (region-end)))
+        (pos (point)))
+    (deactivate-mark)
+    (let ((buf (clone-indirect-buffer-other-window nil t)))
+      (with-current-buffer buf
+        (goto-char pos)
+        (if (and beg end)
+            (narrow-to-region beg end)
+          (ignore-errors (narrow-to-defun)))
+        (self/narrow--sync-banner))
+      (message "已建立对照窄化视图：与原窗口实时共享文本，C-x k 关闭"))))
+
 (self/bind "C-x 4 c" #'clone-indirect-buffer-other-window "克隆间接缓冲（其他窗口）" "间接缓冲")
 (self/bind "C-x 4 n" #'clone-indirect-buffer "克隆间接缓冲（本窗口）" "间接缓冲")
+(self/bind "C-x 4 i" #'self/clone-focus-side-by-side "对照窄化视图（共享实时编辑）" "间接缓冲")
 (self/bind "C-x C-j" #'dired-jump "回到当前文件的 Dired 目录" "文件 / 缓冲区 / 窗口 / 标签")
 (self/bind "C-x C-SPC" #'pop-global-mark "弹全局标记（跨缓冲回跳）" "基础移动与直达键")
+
+;; 可编辑结果缓冲的轻量顶栏提示（Occur / Wdired）：让隐藏超能力一眼可见。
+(defun self/discover--occur-banner ()
+  "在 Occur 结果页顶栏提示可按 e 直接就地编辑并回写原文件。"
+  (unless header-line-format
+    (setq-local header-line-format
+                (propertize "  ✦ Occur 结果页：按 e 就地编辑所有匹配行，C-c C-c 写回原文件 · q 退出"
+                            'face 'shadow))))
+
+(defun self/discover--wdired-banner ()
+  "在 Wdired 批量改名模式顶栏提示提交与取消键。"
+  (setq-local header-line-format
+              (propertize "  ✦ Wdired 批量改名模式：像编辑普通文本一样改文件名 · C-c C-c 落盘 · C-c ESC 取消"
+                          'face '(:inherit warning :weight bold))))
+
+(add-hook 'occur-mode-hook #'self/discover--occur-banner)
+(add-hook 'wdired-mode-hook #'self/discover--wdired-banner)
 
 ;; ─── 结构化编辑（Sexp 导航）─── C-M-* ──────────────────────────────
 ;;
@@ -365,6 +471,37 @@
                     (propertize (nth 1 row) 'face 'font-lock-keyword-face)
                     (nth 2 row)))))
 
+(defun self/emacs-playground ()
+  "打开带预设示例的 `*Emacs 独门绝技实验场*'，零风险亲手体验全部特性。
+交互命令：M-x self/emacs-playground，可从导览页一键打开。"
+  (interactive)
+  (let ((buf (get-buffer-create "*Emacs 独门绝技实验场*")))
+    (with-current-buffer buf
+      (erase-buffer)
+      (org-mode)
+      (insert "#+title: Emacs 独门绝技互动实验场（随意折腾，不写磁盘）\n\n"
+              "* 1. 活体求值（C-c e =）——把任意笔记变成活的计算器与 Lisp 机\n"
+              "  把光标放到下面任意一行，按 C-c e = 看行尾浮现结果（加 C-u 就地替换）：\n"
+              "  (185 + 240) * 0.85 =\n"
+              "  2^16 =\n"
+              "  deriv(x^3 + 2*x, x) =\n\n"
+              "* 2. 窄化专注（C-x n t）与实时共享对照视图（C-x 4 i）\n"
+              "  光标停在这里按 C-x n t：顶部出现聚焦提示条，其余内容暂时隐身；再按 C-x n t 恢复。\n"
+              "  按 C-x 4 i：右侧打开只看本节的对照视图，在任一边修改文字，另一边实时同步！\n\n"
+              "* 3. 矩形列块编辑（C-x SPC）\n"
+              "  把光标移到下面第一行行首，按 C-x SPC，下移两行，再按 C-x r t 输入「- [ ] 」回车：\n"
+              "  准备需求文档\n"
+              "  实现核心逻辑\n"
+              "  跑完验收测试\n\n"
+              "* 4. 键盘宏（F3 录制 · F4 回放）\n"
+              "  状态栏出现红色 ● REC 表示正在录制；录完一行格式整理，连按 F4 自动刷完其余行：\n"
+              "  alpha, 10\n"
+              "  beta, 20\n"
+              "  gamma, 30\n")
+      (goto-char (point-min)))
+    (pop-to-buffer buf)
+    buf))
+
 (defun self/emacs-tour ()
   "打开图文并茂、可点击试用的 `*Emacs 纯正体验导览*' buffer。
 交互命令：M-x self/emacs-tour，也绑在 C-c h t。"
@@ -380,6 +517,12 @@
         (insert "3 分钟亲手体验其它编辑器没有的机制。所有快捷键与本配置一致：\n")
         (insert "  C-h/C-j/C-k/C-l 是左/下/上/右移动，帮助前缀是 <f1>，\n")
         (insert "  快捷键速查表 <f1> ?，常见场景速查见下表与 `self:discover-scenarios'。\n\n")
+        (insert "  ")
+        (insert (self/emacs-tour--link
+                 "▶ [打开零风险互动实验场（亲自试玩全部独门绝技）]"
+                 #'self/emacs-playground
+                 "新建临时实验场 buffer，内置活体求值/窄化/对照视图/矩形/宏挑战"))
+        (insert "\n\n")
         (self/emacs-tour--insert-scenarios)
         (insert "\n")
         (dolist (section self:emacs-tour--sections)

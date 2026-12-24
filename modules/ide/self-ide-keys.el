@@ -84,8 +84,7 @@
 (declare-function project-current "project" (&optional maybe-prompt directory))
 (declare-function eglot-code-actions "eglot" (&optional beg end))
 (declare-function eglot-code-action-organize-imports "eglot" (&optional beg end))
-(declare-function eldoc-print-current-symbol-info "eldoc" ())
-(declare-function eldoc-box-help-at-point "eldoc-box")
+(declare-function eldoc-print-current-symbol-info "eldoc" (&optional interactive))
 (declare-function apheleia-format-buffer "apheleia" (&optional formatter))
 (declare-function magit-commit "magit-commit" (&optional args))
 (declare-function magit-pull-from-upstream "magit-pull" (&optional args))
@@ -117,6 +116,18 @@
 
 (defvar self/ide--command-rows nil
   "Search Everywhere 的命令候选缓存。每条是 (显示串 . (command . 符号))。")
+
+(defvar self/ide--load-gen 0
+  "已加载库计数，由 `after-load-functions' 递增，用于零扫描失效命令缓存。")
+
+(defvar self/ide--command-rows-gen -1
+  "上次构造 `self/ide--command-rows' 时的 `self/ide--load-gen'。")
+
+(defun self/ide--bump-load-gen (_file)
+  "任意新库加载后递增计数，使 Search Everywhere 命令缓存按需重建。"
+  (setq self/ide--load-gen (1+ self/ide--load-gen)))
+
+(add-hook 'after-load-functions #'self/ide--bump-load-gen)
 
 ;; ─── 编辑与导航 ──────────────────────────────────────────────────
 
@@ -163,14 +174,11 @@
 
 (defun self/ide-parameter-info ()
   "显示光标处的参数信息（IDEA Ctrl+P）。
-装了 eldoc-box 时用浮窗，否则写到 echo area。
+浮窗或 echo area 由当前 buffer 的 `eldoc-display-functions' 决定。
 交互命令：M-x self/ide-parameter-info，也绑在 C-p。"
   (interactive)
-  (cond
-   ((fboundp 'eldoc-box-help-at-point) (eldoc-box-help-at-point))
-   ((fboundp 'eldoc-print-current-symbol-info)
-    (eldoc-print-current-symbol-info))
-   (t (message "没有可用的参数信息"))))
+  (require 'eldoc)
+  (eldoc-print-current-symbol-info t))
 
 (defun self/ide-quick-documentation ()
   "打开光标符号的快速文档（IDEA Ctrl+Q）。
@@ -498,14 +506,16 @@ Emacs 里这是补全弹出，不是常驻侧栏。Ctrl+F12 同一条命令。
 ;; ─── Search Everywhere ───────────────────────────────────────────
 
 (defun self/ide--command-rows ()
-  "返回命令候选。第一次扫 `obarray'，之后复用缓存。"
-  (unless self/ide--command-rows
+  "返回命令候选。按 `self/ide--load-gen' 缓存，新库加载后自动刷新。"
+  (unless (and self/ide--command-rows
+               (= self/ide--load-gen self/ide--command-rows-gen))
     (let (rows)
       (mapatoms
        (lambda (sym)
          (when (commandp sym)
            (push (cons (format "命令  %s" sym) (cons 'command sym)) rows))))
-      (setq self/ide--command-rows (nreverse rows))))
+      (setq self/ide--command-rows (nreverse rows)
+            self/ide--command-rows-gen self/ide--load-gen)))
   self/ide--command-rows)
 
 (defun self/ide--search-buffers ()
@@ -519,22 +529,24 @@ Emacs 里这是补全弹出，不是常驻侧栏。Ctrl+F12 同一条命令。
     (nreverse rows)))
 
 (defun self/ide--search-files ()
-  "返回 recentf 与当前项目文件的候选。同一路径只出现一次。"
+  "返回 recentf 与当前项目文件的候选（同一路径去重，不做 300 次同步 stat）。"
   (let ((rows nil)
         (seen (make-hash-table :test #'equal))
         (project (project-current nil)))
     (dolist (file (and (boundp 'recentf-list) recentf-list))
-      (when (and (stringp file) (not (gethash file seen)) (file-exists-p file))
+      (when (and (stringp file) (not (gethash file seen)))
         (puthash file t seen)
-        (push (cons (format "文件  %s" file) (cons 'file file)) rows)))
+        (push (cons (format "文件  %s" (abbreviate-file-name file))
+                    (cons 'file file))
+              rows)))
     (when project
-      (dolist (file (project-files project))
-        (unless (gethash file seen)
-          (puthash file t seen)
-          (push (cons (format "项目  %s"
-                              (file-relative-name file (project-root project)))
-                      (cons 'file file))
-                rows))))
+      (let ((root (project-root project)))
+        (dolist (file (project-files project))
+          (unless (gethash file seen)
+            (puthash file t seen)
+            (push (cons (format "项目  %s" (file-relative-name file root))
+                        (cons 'file file))
+                  rows)))))
     (nreverse rows)))
 
 (defun self/ide--search-everywhere-rows ()
@@ -661,7 +673,7 @@ Emacs 里这是补全弹出，不是常驻侧栏。Ctrl+F12 同一条命令。
     ("M-<f1>" self/ide-select-in-project "在项目树中定位")
     ("<f1> ?" self/show-help "快捷键帮助")
     ("<menu>" context-menu-open "打开右键菜单")
-    ("C-," self/open-config-source "打开设置 (emacs.org)"))
+    ("C-," self/open-config-source "打开架构与配置文档"))
   "IDEA 键图里原先没有声明过的键。每条是 (键 命令 说明)。")
 
 (defun self/ide--install-keymap ()

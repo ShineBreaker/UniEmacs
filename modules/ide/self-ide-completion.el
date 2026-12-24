@@ -17,7 +17,8 @@
 ;;     只搜命令是 Ctrl+Shift+A。
 ;;   · 行内补全：光标下方的弹出菜单，带符号类型图标与文档侧窗。对应
 ;;     corfu（弹窗）+ kind-icon（类型图标）+ corfu-popupinfo（文档窗），
-;;     cape-file 补路径片段。Basic Completion 仍是 Ctrl+Space。
+;;     cape-file 补路径片段。corfu 停顿自动弹出，手动触发补全用
+;;     `C-c c c`（completion-at-point，由 self-prog 绑定）。
 ;;
 ;; self-touch-completion 已在 portable 档（Android 触屏点选）装过同款栈；
 ;; 本模块是桌面的 ide 档自选安装，两份 use-package 因平台/档位
@@ -62,7 +63,12 @@
         '((file (styles partial-completion)))))
 
 (use-package vertico
+  :custom
+  (vertico-count 12)
   :init
+  ;; vertico 接管 minibuffer 呈现后关掉原生 `*Completions*' 自动弹出，
+  ;; 防止双候选窗口叠在一起。
+  (setq completion-auto-help nil)
   (vertico-mode)
   ;; 桌面保留鼠标点选候选。
   (vertico-mouse-mode))
@@ -103,16 +109,23 @@
 (global-completion-preview-mode -1)
 
 (use-package corfu
-  :init (global-corfu-mode)
+  :demand t
   :custom
   (corfu-auto t)            ; 停顿后自动弹出补全
+  (corfu-auto-delay 0.12)   ; 120ms 轻快响应，不抢打字节奏
+  (corfu-auto-prefix 2)
   (corfu-cycle t)
-  (corfu-preselect 'prompt)) ; 不预选首项，RET 语义留给用户
+  (corfu-preselect 'prompt) ; 不预选首项，RET 语义留给用户
+  :config
+  (global-corfu-mode 1))
+
+(defvar corfu-popupinfo-delay)
 
 ;; corfu-popupinfo：补全项的文档侧窗。
 ;; 扩展文件随 corfu 包分发，Guix 包一并安装；缺库时静默降级为无文档窗。
 (when (locate-library "corfu-popupinfo")
   (require 'corfu-popupinfo)
+  (setq corfu-popupinfo-delay '(0.35 . 0.15))
   (corfu-popupinfo-mode 1))
 
 (use-package kind-icon
@@ -135,7 +148,12 @@
 
 (use-package eldoc-box
   :defer t
-  :hook ((prog-mode . eldoc-box-hover-at-point-mode)))
+  :hook ((prog-mode . eldoc-box-hover-at-point-mode))
+  :custom
+  (eldoc-box-max-pixel-width 560)
+  (eldoc-box-max-pixel-height 240)
+  (eldoc-box-cleanup-interval 0.5)
+  (eldoc-box-clear-with-C-g t))
 
 ;; IDE 的 daemon 预热追加：补全栈与项目树随首个 client 连接一起就绪。
 (dolist (feature '(vertico consult corfu treemacs))
