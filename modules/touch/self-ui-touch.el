@@ -48,6 +48,11 @@
     (set-face-attribute 'default nil :font spec
                         :height self/default-font-height)))
 
+;; 移动端 App 窗口保持实色不透明，避免透明合成导致按钮盒边与底色出现双层边。
+(add-to-list 'default-frame-alist '(alpha-background . 100))
+(when (display-graphic-p)
+  (set-frame-parameter nil 'alpha-background 100))
+
 ;; 主题（Modus 深浅色 + 切换）已统一到 modules/ui/self-theme.el（桌面与
 ;; Android 共用一套，不再依赖 ef-themes）。
 
@@ -206,16 +211,28 @@ mode-line 渲染串宽(列): %S"
       (goto-char (point-min)))
     (pop-to-buffer buf)))
 
+(defun self/mode-line--status-dot ()
+  "当前 buffer 的状态圆点：文件修改显示实心点，Flomo 首屏显示安静点。"
+  (cond
+   ((derived-mode-p 'self/flomo-mode) "·")
+   ((buffer-modified-p) "●")
+   (t "·")))
+
+(defun self/mode-line--position ()
+  "阅读/编辑缓冲显示进度百分比；Flomo 首屏省去百分比保持干净。"
+  (if (derived-mode-p 'self/flomo-mode)
+      ""
+    (concat "  " (self/mode-line--percent))))
+
 ;; 左段：修改标记 mode-name 百分比；右端按钮组从左到右：
-;; 寻 导航、» 翻页、换 切缓冲区、× 关闭
+;; 命 面板、寻 导航、» 翻页、换 切缓冲区、× 关闭
 (setq-default mode-line-format
               '("%e"
                 (:eval (make-string self/mode-line-edge-padding ?\s))
-                (:eval (if (buffer-modified-p) "●" "·"))
+                (:eval (self/mode-line--status-dot))
                 " "
                 (:eval (self/mode-line--mode-name))
-                "  "
-                (:eval (self/mode-line--percent))
+                (:eval (self/mode-line--position))
                 (:eval (self/mode-line--right-part))))
 
 ;; ─── 编辑行为（自桌面配置移植）───────────────────────────────────────
@@ -231,17 +248,55 @@ mode-line 渲染串宽(列): %S"
 (setq create-lockfiles nil
       auto-save-default nil)
 
-;; ─── 行号：编辑区小号行号 ───────────────────────────────────────────
-;; 软换行（global-visual-line-mode）不在这里：它依赖平台——触屏全局长行
-;; 必须物理折行，桌面则按窗口宽度折行，两套策略统一在 self-editing 的
-;; `(if self:android-p …)' 分支里声明。
+(defvar self/color-scheme-current-mode)
 
-;; 行号只加在编辑类 buffer（prog/text/org）
-(dolist (hook '(prog-mode-hook text-mode-hook org-mode-hook))
-  (add-hook hook #'display-line-numbers-mode))
-(setq-default display-line-numbers-width 2) ; 定宽 2 位，行号窄不挤
+(defun self/ui-touch--style-mode-line (&rest _)
+  "为移动端 mode-line 应用扁平、带呼吸边距的现代 App 底栏样式。"
+  (when (display-graphic-p)
+    (let* ((dark-p (eq (bound-and-true-p self/color-scheme-current-mode) 'dark))
+           (bg (if dark-p "#141728" "#f0e9dd"))
+           (bg-inactive (if dark-p "#101222" "#f5efe5"))
+           (fg (if dark-p "#cfd5e8" "#3a3632"))
+           (fg-inactive (if dark-p "#737c9e" "#8c8276"))
+           (border (if dark-p "#262b46" "#dfd4c3")))
+      (set-face-attribute 'mode-line nil
+                          :background bg :foreground fg
+                          :overline border
+                          :box `(:line-width (6 . 6) :color ,bg)
+                          :height 0.90)
+      (set-face-attribute 'mode-line-inactive nil
+                          :background bg-inactive :foreground fg-inactive
+                          :overline border
+                          :box `(:line-width (6 . 6) :color ,bg-inactive)
+                          :height 0.90))))
+
+(self/ui-touch--style-mode-line)
+(add-hook 'enable-theme-functions #'self/ui-touch--style-mode-line)
+
+;; ─── 移动端行号与阅读排版 ───────────────────────────────────────────
+;; 仅代码缓冲（prog-mode）保留极窄行号；Org / Markdown / EPUB 等笔记阅读
+;; 视图关闭行号与当前行高亮，给足左右留白与行距，对齐现代笔记 App 手感。
+
+(add-hook 'prog-mode-hook #'display-line-numbers-mode)
+(setq-default display-line-numbers-width 2)
 (set-face-attribute 'line-number nil :height 0.8)
 (set-face-attribute 'line-number-current-line nil :height 0.8)
+
+(defun self/ui-touch--setup-prose-buffer ()
+  "为移动端笔记与阅读缓冲关闭行号/行高亮，并增加留白与舒适行距。"
+  (display-line-numbers-mode -1)
+  (setq-local global-hl-line-mode nil)
+  (when (fboundp 'hl-line-mode)
+    (hl-line-mode -1))
+  (when (display-graphic-p)
+    (setq-local line-spacing 0.24)
+    (setq-local left-margin-width 1
+                right-margin-width 1)
+    (when (get-buffer-window (current-buffer))
+      (set-window-margins (get-buffer-window (current-buffer)) 1 1))))
+
+(dolist (hook '(org-mode-hook markdown-mode-hook gfm-view-mode-hook nov-mode-hook))
+  (add-hook hook #'self/ui-touch--setup-prose-buffer 80))
 
 ;; ─── 移动端数据保全兜底 ────────────────────────────────────────────
 ;;

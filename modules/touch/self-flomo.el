@@ -1,4 +1,4 @@
-;;; self-flomo.el --- Flomo 速记首屏：纯内建卡片流与扩展坞 -*- lexical-binding: t; -*-
+;;; self-flomo.el --- Flomo 速记首屏：移动端卡片美学与懒加载扩展坞 -*- lexical-binding: t; -*-
 
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;; SPDX-License-Identifier: MIT
@@ -9,11 +9,15 @@
 ;; Packages: 无
 ;;
 ;; 手机端没有常驻 server——每次打开应用都是一次冷启动。首屏直接落到本模块
-;; 的纯文本速记页：不加载 dashboard / org / org-agenda / org-roam / vertico，
-;; 打开即写闪念。输入区可直接键入，C-c C-c 或「发送闪念」把内容以纯文本
-;; 追加进 `self:org-inbox-file'；下方卡片流与最近笔记同样只扫文本或读文件
-;; 前 4KB，零 SQLite 开销。扩展坞上的双链 / 议程 / Markdown / EPUB /
-;; 命令面板入口全部按需懒加载。
+;; 的纯内建 Flomo 风格速记页：不加载 dashboard / org / org-agenda /
+;; org-roam / vertico，打开即写闪念。
+;;
+;; 视觉层次（自动适配 Modus 浅色暖纸 / 深色夜空两套调色板）：
+;; · 顶部品牌栏：大字号标题、日期问候、速记计数与右侧图标胶囊
+;; · 闪念输入卡：纯白/提亮纸面输入区（非输入区只读防误删）+ 剪贴板/新笔记/翡翠「发送」
+;; · 2×3 快捷工作台：等宽彩色图标磁贴，按需懒加载全部 Emacs 特色能力
+;; · 最近闪念卡片流：最新在前、左侧翡翠色标、时间戳 + 标题 + 正文摘要
+;; · 最近笔记列表：轻量目录 stat + 前 4KB 标题提取，零 SQLite 开销
 ;;
 ;;; Code:
 
@@ -22,6 +26,7 @@
 (defvar self:org-roam-directory)
 (defvar self:org-inbox-file)
 (defvar self/touch-storage-root)
+(defvar self/color-scheme-current-mode)
 
 (declare-function self/glyph "self-glyph")
 (declare-function self/touch-show-keyboard "self-touch")
@@ -38,30 +43,181 @@
 (declare-function self/perf-report "self-misc")
 (declare-function self/color-scheme-toggle "self-theme")
 
-;; ─── 首屏模式与输入区 ────────────────────────────────────────────────
+;; ─── 设计令牌与 Face 体系（浅色暖纸 / 深色夜空） ────────────────────
+
+(defconst self/flomo--palette-light
+  '(:card-bg "#eee6d8" :card-border "#dfd5c4" :input-bg "#ffffff"
+    :pill-bg "#ebe2d3" :accent "#26735c" :accent-fg "#ffffff" :stripe "#2f856b"
+    :fg-strong "#1d1a16" :fg "#454039" :fg-muted "#857b6f"
+    :kicker "#8a8073" :link "#26735c"
+    :dock-inbox "#26735c" :dock-roam "#7b4699" :dock-agenda "#ba6a18"
+    :dock-cmd "#285ea8" :dock-md "#49667d" :dock-epub "#ba4938")
+  "浅色主题（modus-operandi-tinted）移动端调色板。")
+
+(defconst self/flomo--palette-dark
+  '(:card-bg "#171c31" :card-border "#262d4d" :input-bg "#1e2440"
+    :pill-bg "#1c223b" :accent "#36a682" :accent-fg "#061812" :stripe "#48c49b"
+    :fg-strong "#f2f5ff" :fg "#c6cee6" :fg-muted "#7f8aae"
+    :kicker "#7a86ab" :link "#58cba4"
+    :dock-inbox "#58cba4" :dock-roam "#c594ea" :dock-agenda "#eba954"
+    :dock-cmd "#73a9ff" :dock-md "#88abc7" :dock-epub "#f08272")
+  "深色主题（modus-vivendi-tinted）移动端调色板。")
+
+(defface self/flomo-brand-face '((t :weight bold :height 1.24))
+  "Flomo 顶栏品牌图标 face。" :group 'self)
+(defface self/flomo-title-face '((t :weight bold :height 1.24))
+  "Flomo 顶栏标题 face。" :group 'self)
+(defface self/flomo-subtitle-face '((t :height 0.82))
+  "Flomo 顶栏日期与统计副标题 face。" :group 'self)
+(defface self/flomo-kicker-face '((t :weight semi-bold :height 0.80))
+  "区块小标题 face。" :group 'self)
+(defface self/flomo-link-face '((t :height 0.80))
+  "区块右侧轻量文字链接 face。" :group 'self)
+(defface self/flomo-composer-face '((t :extend t))
+  "速记输入区提亮纸面 face。" :group 'self)
+(defface self/flomo-composer-hint-face '((t :height 0.80 :slant italic :extend t))
+  "输入卡顶部引导语 face。" :group 'self)
+(defface self/flomo-cta-face '((t :weight bold :height 0.88))
+  "主操作「发送」翡翠胶囊按钮 face。" :group 'self)
+(defface self/flomo-pill-face '((t :height 0.85))
+  "次级胶囊按钮 face。" :group 'self)
+(defface self/flomo-icon-pill-face '((t :height 0.88))
+  "顶栏静默图标按钮 face。" :group 'self)
+(defface self/flomo-tile-face '((t :weight medium :height 0.88))
+  "工作台磁贴表面 face。" :group 'self)
+(defface self/flomo-card-face '((t :weight semi-bold :height 0.92 :extend t))
+  "速记卡片标题行 face。" :group 'self)
+(defface self/flomo-card-meta-face '((t :height 0.74 :extend t))
+  "速记卡片时间戳行 face。" :group 'self)
+(defface self/flomo-card-body-face '((t :height 0.82 :extend t))
+  "速记卡片正文摘要行 face。" :group 'self)
+(defface self/flomo-card-stripe-face '((t :weight bold))
+  "速记卡片左侧翡翠色标 face。" :group 'self)
+(defface self/flomo-note-face '((t :height 0.90))
+  "最近笔记标题行 face。" :group 'self)
+(defface self/flomo-note-date-face '((t :height 0.76))
+  "最近笔记右侧日期 face。" :group 'self)
+
+(defun self/flomo--dark-p ()
+  "当前是否为深色主题。"
+  (or (eq (bound-and-true-p self/color-scheme-current-mode) 'dark)
+      (eq (frame-parameter nil 'background-mode) 'dark)))
+
+(defun self/flomo--color (key)
+  "按当前深浅色返回设计令牌 KEY 的十六进制色值。"
+  (plist-get (if (self/flomo--dark-p)
+                 self/flomo--palette-dark
+               self/flomo--palette-light)
+             key))
+
+(defun self/flomo--apply-faces (&rest _)
+  "把当前主题的设计令牌同步到全部 Flomo face。"
+  (let ((card (self/flomo--color :card-bg))
+        (input (self/flomo--color :input-bg))
+        (pill (self/flomo--color :pill-bg))
+        (accent (self/flomo--color :accent))
+        (accent-fg (self/flomo--color :accent-fg))
+        (strong (self/flomo--color :fg-strong))
+        (fg (self/flomo--color :fg))
+        (muted (self/flomo--color :fg-muted)))
+    (set-face-attribute 'self/flomo-brand-face nil :foreground accent)
+    (set-face-attribute 'self/flomo-title-face nil :foreground strong)
+    (set-face-attribute 'self/flomo-subtitle-face nil :foreground muted)
+    (set-face-attribute 'self/flomo-kicker-face nil :foreground (self/flomo--color :kicker))
+    (set-face-attribute 'self/flomo-link-face nil :foreground (self/flomo--color :link))
+    (set-face-attribute 'self/flomo-composer-face nil :background input :foreground strong)
+    (set-face-attribute 'self/flomo-composer-hint-face nil :background input :foreground muted)
+    (set-face-attribute 'self/flomo-cta-face nil
+                        :background accent :foreground accent-fg
+                        :box `(:line-width (8 . 4) :color ,accent))
+    (set-face-attribute 'self/flomo-pill-face nil
+                        :background pill :foreground fg
+                        :box `(:line-width (6 . 4) :color ,pill))
+    (set-face-attribute 'self/flomo-icon-pill-face nil
+                        :background pill :foreground muted
+                        :box `(:line-width (5 . 3) :color ,pill))
+    (set-face-attribute 'self/flomo-tile-face nil
+                        :background card :foreground strong
+                        :box `(:line-width (6 . 5) :color ,card))
+    (set-face-attribute 'self/flomo-card-face nil :background card :foreground strong)
+    (set-face-attribute 'self/flomo-card-meta-face nil :background card :foreground muted)
+    (set-face-attribute 'self/flomo-card-body-face nil :background card :foreground fg)
+    (set-face-attribute 'self/flomo-card-stripe-face nil
+                        :background card :foreground (self/flomo--color :stripe))
+    (set-face-attribute 'self/flomo-note-face nil :foreground strong)
+    (set-face-attribute 'self/flomo-note-date-face nil :foreground muted)))
+
+;; ─── 首屏模式、窗口留白与输入区状态 ─────────────────────────────────
 
 (defvar-local self/flomo--input-start nil
   "闪念输入区起始 marker（buffer-local）。")
 (defvar-local self/flomo--input-end nil
   "闪念输入区结束 marker（buffer-local）。")
+(defvar-local self/flomo--input-ov nil
+  "为输入区持续着色纸面背景的 overlay。")
+(defvar-local self/flomo--last-width nil
+  "上次渲染时的窗口列宽，用于避开无关重绘。")
+(defvar self/flomo--resize-timer nil
+  "窗口尺寸变化后的防抖重绘 timer。")
 
 (define-derived-mode self/flomo-mode fundamental-mode "Flomo"
-  "Flomo 速记首屏模式：顶栏、可编辑输入区、扩展坞与最近卡片流。"
-  (setq-local truncate-lines nil)
-  (setq-local buffer-read-only nil))
+  "Flomo 速记首屏模式：现代移动端卡片布局、保护只读外壳与可编辑输入区。"
+  (display-line-numbers-mode -1)
+  (setq-local global-hl-line-mode nil)
+  (when (fboundp 'hl-line-mode)
+    (hl-line-mode -1))
+  (let ((dt (make-display-table)))
+    (set-display-table-slot dt 'truncation ?\s)
+    (setq-local buffer-display-table dt))
+  (setq-local truncate-lines t
+              word-wrap t
+              line-spacing 0.22
+              cursor-type '(bar . 2)
+              left-margin-width 2
+              right-margin-width 2
+              buffer-read-only nil)
+  (self/flomo--apply-window-margins))
 
 (define-key self/flomo-mode-map (kbd "C-c C-c") #'self/flomo-submit)
 
-(defun self/flomo--button (label command help)
-  "构造触屏按钮串：LABEL 显示文字，COMMAND 点按执行，HELP 提示。"
+(defun self/flomo--apply-window-margins (&optional win)
+  "在 WIN（或当前 buffer 所在窗口）应用干净的左右页边距并去掉 fringe。"
+  (let ((w (or win (get-buffer-window (current-buffer)))))
+    (when (and w (display-graphic-p))
+      (set-window-fringes w 0 0)
+      (set-window-margins w 2 2))))
+
+(defun self/flomo--content-width ()
+  "当前窗口内可用的安全文本列宽（兜底 32 列，适配 batch 与真机窄屏）。"
+  (let ((w (get-buffer-window (current-buffer))))
+    (if (and w (window-live-p w))
+        (max 26 (- (window-body-width w) 1))
+      32)))
+
+(defun self/flomo--spacer (height)
+  "插入一个 HEIGHT 倍行高的空白呼吸间隔行。"
+  (insert (propertize "\n" 'face `(:height ,height) 'read-only t)))
+
+(defun self/flomo--align-col (col)
+  "生成右对齐到确定整数列 COL 的空白占位串（buffer 正文下跨前端稳定）。"
+  (propertize " " 'display `(space :align-to ,(max 1 col))))
+
+(defun self/flomo--tap-map (command)
+  "构造支持鼠标与触屏点击的稀疏 keymap，点按触发 COMMAND。"
   (let ((map (make-sparse-keymap)))
     (define-key map [mouse-1] command)
     (define-key map [touchscreen-begin] command)
-    (propertize (format "[ %s ]" label)
-                'face 'bold
-                'mouse-face 'highlight
-                'help-echo help
-                'keymap map)))
+    (define-key map (kbd "RET") command)
+    map))
+
+(defun self/flomo--pill (text face command help)
+  "构造带 FACE 样式的可点击胶囊文本串。"
+  (propertize text
+              'face face
+              'mouse-face 'highlight
+              'help-echo help
+              'keymap (self/flomo--tap-map command)
+              'pointer 'hand))
 
 (defun self/flomo--greeting ()
   "按当前小时返回简短问候语。"
@@ -81,12 +237,12 @@
                                       (marker-position self/flomo--input-end))
     ""))
 
-;; ─── 速记写入与读取（纯文本，不加载 org） ────────────────────────────
+;; ─── 速记写入与读取（纯文本，零 org 加载） ───────────────────────────
 
 (defun self/flomo-append-memo (text)
   "把 TEXT 以纯文本追加到 `self:org-inbox-file'，不加载 org-mode。
-首行作标题、其余行作正文，条目格式为
-`* [YYYY-MM-DD Day HH:MM] 首行标题` 后接正文行。返回写入的标题。"
+首行作标题、其余行作正文，格式为 `* [YYYY-MM-DD Day HH:MM] 标题'。
+返回写入的标题。"
   (let* ((trimmed (string-trim-right text))
          (lines (split-string trimmed "\n"))
          (title (string-trim (or (car lines) "")))
@@ -102,9 +258,26 @@
       (append-to-file (point-min) (point-max) self:org-inbox-file))
     title))
 
+(defun self/flomo--extract-preview ()
+  "从当前行之后扫描首个非空正文行（遇下条 `* ' 或属性抽屉停止）。"
+  (save-excursion
+    (let (preview)
+      (while (and (not preview) (= (forward-line 1) 0))
+        (let ((text (string-trim
+                     (buffer-substring-no-properties
+                      (line-beginning-position) (line-end-position)))))
+          (cond
+           ((string-prefix-p "* " text) (goto-char (point-max)))
+           ((or (string-empty-p text)
+                (string-prefix-p ":" text)
+                (string-prefix-p "#+" text))
+            nil)
+           (t (setq preview text)))))
+      preview)))
+
 (defun self/flomo--recent-memos (&optional n)
-  "读 `self:org-inbox-file' 末尾最近 N 条 `* ' 速记，倒序返回（默认 5）。
-每条为 plist：:title 标题、:time 时间戳、:line 标题行号（1 起）。
+  "读 `self:org-inbox-file' 末尾最近 N 条 `* ' 速记，**最新在前**返回（默认 5）。
+每条为 plist：:title 标题、:time 时间戳、:preview 正文摘要、:line 行号。
 纯文本扫描，不加载 org-mode。"
   (let ((limit (or n 5))
         (entries nil)
@@ -120,9 +293,11 @@
             (when (string-match "^\\* \\(?:\\[\\([^]]+\\)\\] \\)?\\(.*\\)$" text)
               (push (list :title (or (match-string 2 text) "")
                           :time (match-string 1 text)
+                          :preview (self/flomo--extract-preview)
                           :line line)
                     entries)))
           (forward-line 1))))
+    ;; entries 已是最新在表头；顺次取前 limit 条保持最新在前。
     (let ((out nil)
           (i 0))
       (while (and entries (< i limit))
@@ -130,6 +305,14 @@
         (setq entries (cdr entries)
               i (1+ i)))
       (nreverse out))))
+
+(defun self/flomo--short-time (stamp)
+  "把 `2026-12-24 Thu 11:20' 精简为优雅的 `12-24 11:20'。"
+  (cond
+   ((null stamp) "")
+   ((string-match "[0-9]\\{4\\}-\\([0-9-]+\\) [^ ]+ \\([0-9:]+\\)" stamp)
+    (format "%s %s" (match-string 1 stamp) (match-string 2 stamp)))
+   (t stamp)))
 
 (defun self/flomo--note-title (file)
   "笔记 FILE 的显示标题：优先 #+title:，否则首个非空正文行，最后回退文件名。
@@ -173,6 +356,18 @@
               i (1+ i)))
       (nreverse out))))
 
+(defun self/flomo--note-date-label (file)
+  "返回 FILE 修改时间的简短中文日期（今天 / 昨天 / MM-DD）。"
+  (let* ((mtime (file-attribute-modification-time (file-attributes file)))
+         (day (and mtime (format-time-string "%Y-%m-%d" mtime)))
+         (today (format-time-string "%Y-%m-%d"))
+         (yesterday (format-time-string
+                     "%Y-%m-%d" (time-subtract (current-time) (days-to-time 1)))))
+    (cond ((null day) "")
+          ((equal day today) "今天")
+          ((equal day yesterday) "昨天")
+          (t (format-time-string "%m-%d" mtime)))))
+
 (defun self/flomo-open-memo (line)
   "打开收件箱并跳到 LINE 行（速记卡片点击动作）。"
   (self/org--ensure-directories)
@@ -180,131 +375,303 @@
   (goto-char (point-min))
   (forward-line (1- line)))
 
-;; ─── 顶栏、输入区、扩展坞与卡片流渲染 ────────────────────────────────
+;; ─── 区块渲染：顶栏 / 闪念输入卡 / 工作台磁贴 / 卡片流 / 笔记 ─────────
 
-(defun self/flomo--render-header ()
-  "插入顶栏：日期问候与刷新 / 深浅色切换钮。"
-  (insert (propertize (format "Flomo 速记 · %s · %s\n"
-                              (format-time-string "%Y-%m-%d %a")
-                              (self/flomo--greeting))
-                      'face 'bold))
-  (insert "  "
-          (self/flomo--button "刷新" #'self/flomo-refresh "刷新卡片流")
-          " "
-          (self/flomo--button "深浅色" #'self/color-scheme-toggle "切换深浅色主题")
-          "\n"))
+(defun self/flomo--render-header (memo-count width)
+  "渲染顶部应用栏：品牌标题、右侧刷新/深浅色图标钮与日期副标题。"
+  (let* ((theme-icon (if (self/flomo--dark-p)
+                         (self/glyph "\uF185" "浅")
+                       (self/glyph "\uF186" "深")))
+         (refresh-btn (self/flomo--pill
+                       (format " %s " (self/glyph "\uF021" "刷"))
+                       'self/flomo-icon-pill-face #'self/flomo-refresh
+                       "刷新卡片流"))
+         (theme-btn (self/flomo--pill
+                     (format " %s " theme-icon)
+                     'self/flomo-icon-pill-face #'self/color-scheme-toggle
+                     "切换深浅色主题"))
+         (right (concat refresh-btn "  " theme-btn))
+         (target-col (- width (+ (string-width right) 2))))
+    (insert (propertize (self/glyph "\uF0E7" "✦") 'face 'self/flomo-brand-face)
+            " "
+            (propertize "闪念" 'face 'self/flomo-title-face)
+            (self/flomo--align-col target-col)
+            right "\n")
+    (insert (propertize
+             (format "%s · %s · %d 条速记\n"
+                     (format-time-string "%m月%d日 %a")
+                     (self/flomo--greeting)
+                     memo-count)
+             'face 'self/flomo-subtitle-face))))
 
 ;; Platform: android
 (defun self/flomo--insert-permission-notice ()
   "Android 存储权限未授予时插入一键申请提示；其他平台静默。"
   (when (and self:android-p (not (self/android-storage-granted-p)))
-    (insert "  "
-            (propertize (self/glyph "\uF071" "!") 'face 'bold)
-            " 未授予存储权限：")
-    (insert (self/flomo--button
-             "点我授权" #'self/android-request-storage-access
-             "申请外部存储权限"))
+    (self/flomo--spacer 0.35)
+    (insert (propertize (concat (self/glyph "\uF071" "!") " 未授予存储权限 ")
+                        'face 'self/flomo-subtitle-face)
+            (self/flomo--pill " 点我授权 " 'self/flomo-cta-face
+                              #'self/android-request-storage-access
+                              "申请外部存储权限")
+            "\n")))
+
+(defun self/flomo--render-composer (draft width)
+  "渲染提亮纸面速记输入卡与底部操作行；DRAFT 非空时恢复草稿。
+注意：输入区背景 overlay 不在此处创建，而在整页插入完成后按最终
+`input-start'/`input-end' 精准贴上，避免 rear-advance 吞没下方卡片。"
+  (self/flomo--spacer 0.40)
+  (insert (propertize "\n" 'face '(:inherit self/flomo-composer-face :height 0.25)))
+  (insert (propertize (format " %s 记下此刻的想法…\n" (self/glyph "\uF040" "✎"))
+                      'face 'self/flomo-composer-hint-face))
+  (put-text-property (point-min) (point) 'read-only t)
+  (put-text-property (1- (point)) (point) 'rear-nonsticky '(read-only face))
+  ;; 输入区：保留 1 个换行符让 start 严格小于 end；用户输入总落在 end 之前。
+  (let ((start (copy-marker (point) nil)))
+    (insert "\n")
+    (setq self/flomo--input-start start
+          self/flomo--input-end (copy-marker (point) nil))
+    (when (and draft (not (string-empty-p draft)))
+      (save-excursion
+        (goto-char start)
+        (insert draft))))
+  (let ((after-start (point)))
+    (insert (propertize "\n" 'face '(:inherit self/flomo-composer-face :height 0.30)))
+    (self/flomo--spacer 0.38)
+    (let* ((clip-btn (self/flomo--pill
+                      (format " %s 剪贴板 " (self/glyph "\uF0EA" "贴"))
+                      'self/flomo-pill-face #'self/flomo-quick-clip
+                      "剪贴板直接追加到收件箱"))
+           (new-btn (self/flomo--pill
+                     (format " %s 新笔记 " (self/glyph "\uF15C" "新"))
+                     'self/flomo-pill-face #'self/new-note
+                     "新建带时间戳的 .org 笔记"))
+           (send-btn (self/flomo--pill
+                      (format " %s 发送 " (self/glyph "\uF1D8" "发"))
+                      'self/flomo-cta-face #'self/flomo-submit
+                      "发送闪念到收件箱（C-c C-c）"))
+           (left-w (+ (string-width clip-btn) 2 (string-width new-btn)))
+           (send-col (max (+ left-w 2) (- width (+ (string-width send-btn) 2)))))
+      (insert clip-btn "  " new-btn
+              (self/flomo--align-col send-col)
+              send-btn "\n"))
+    (put-text-property after-start (point) 'read-only t)))
+
+(defconst self/flomo--dock-rows
+  '((("\uF01C" "收" "收件" :dock-inbox self/inbox-open "打开收件箱")
+     ("\uF0C1" "链" "双链" :dock-roam self/roam-find-or-browse "双链查找")
+     ("\uF073" "程" "议程" :dock-agenda self/org-open-agenda "今日议程"))
+    (("\uF120" "命" "命令" :dock-cmd self/mobile-command-palette "触屏命令面板")
+     ("\uF0F6" "文" "文稿" :dock-md self/flomo-open-markdown "打开 Markdown")
+     ("\uF02D" "书" "阅读" :dock-epub self/flomo-open-epub "打开 EPUB")))
+  "工作台 2×3 磁贴定义：(NF图标 回退 标题 色键 命令 帮助)。")
+
+(defun self/flomo--render-tile (spec tile-w)
+  "渲染单个等宽工作台磁贴（目标宽 TILE-W 列），带独立色图标与柔和卡片底。"
+  (let* ((icon (self/glyph (nth 0 spec) (nth 1 spec)))
+         (label (nth 2 spec))
+         (icon-color (self/flomo--color (nth 3 spec)))
+         (cmd (nth 4 spec))
+         (help (nth 5 spec))
+         (card (self/flomo--color :card-bg))
+         (core-w (+ (string-width icon) 1 (string-width label)))
+         (pad-total (max 2 (- tile-w core-w)))
+         (pad-l (make-string (max 1 (/ pad-total 2)) ?\s))
+         (pad-r (make-string (max 1 (- pad-total (/ pad-total 2))) ?\s))
+         (text (concat
+                (propertize pad-l 'face 'self/flomo-tile-face)
+                (propertize icon
+                            'face `(:inherit self/flomo-tile-face
+                                    :foreground ,icon-color
+                                    :background ,card))
+                (propertize (concat " " label pad-r) 'face 'self/flomo-tile-face))))
+    (propertize text
+                'mouse-face 'highlight
+                'help-echo help
+                'keymap (self/flomo--tap-map cmd)
+                'pointer 'hand)))
+
+(defun self/flomo--render-dock (width)
+  "按窗口宽度 WIDTH 渲染等宽三列对齐的 2×3 快捷工作台。"
+  (self/flomo--spacer 0.55)
+  (insert (propertize "工作台\n" 'face 'self/flomo-kicker-face))
+  (self/flomo--spacer 0.25)
+  (let* ((col-step (max 10 (/ width 3)))
+         (tile-w (max 8 (- col-step 2))))
+    (dolist (row self/flomo--dock-rows)
+      (let ((idx 0))
+        (dolist (spec row)
+          (when (> idx 0)
+            (insert (self/flomo--align-col (* idx col-step))))
+          (insert (self/flomo--render-tile spec tile-w))
+          (setq idx (1+ idx))))
+      (insert "\n")
+      (self/flomo--spacer 0.42))))
+
+(defun self/flomo--render-section-bar (title right-items width)
+  "渲染区块标题栏：左侧 TITLE，右侧右对齐 RIGHT-ITEMS（(文字 命令 帮助) 列表）。"
+  (let* ((links (mapconcat
+                 (lambda (it)
+                   (self/flomo--pill (nth 0 it) 'self/flomo-link-face
+                                     (nth 1 it) (nth 2 it)))
+                 right-items "   "))
+         (target-col (- width (+ (string-width links) 1))))
+    (insert (propertize title 'face 'self/flomo-kicker-face))
+    (when right-items
+      (insert (self/flomo--align-col (max (+ (string-width title) 2) target-col))
+              links))
     (insert "\n")))
 
-(defun self/flomo--render-quick-actions ()
-  "插入三颗速记大按钮：发送、剪贴板速存、新长笔记。"
-  (insert "  "
-          (self/flomo--button "发送闪念" #'self/flomo-submit
-                              "把输入区内容追加到收件箱")
-          " "
-          (self/flomo--button "剪贴板速存" #'self/flomo-quick-clip
-                              "剪贴板直接追加到收件箱")
-          " "
-          (self/flomo--button "新长笔记" #'self/new-note
-                              "新建带时间戳的 .org 笔记")
-          "\n"))
+(defun self/flomo--render-memo-card (memo width)
+  "渲染单张 Flomo 风格速记卡片：翡翠左侧标 + 时间戳 + 标题 + 正文摘要。"
+  ;; 顶部纸边 + 引导提示行 + 左侧 1 列内边距让输入区不贴卡边
+  (let* ((stripe (propertize "▎ " 'face 'self/flomo-card-stripe-face))
+         (target-line (plist-get memo :line))
+         (time (self/flomo--short-time (plist-get memo :time)))
+         (title (or (plist-get memo :title) ""))
+         (preview (plist-get memo :preview))
+         (max-w (max 18 (- width 4)))
+         (cmd (lambda () (interactive) (self/flomo-open-memo target-line)))
+         (map (self/flomo--tap-map cmd))
+         (start (point)))
+    (insert (propertize "\n" 'face '(:inherit self/flomo-card-face :height 0.24)))
+    (insert stripe
+            (propertize (format "%s %s\n" (self/glyph "\uF017" "·")
+                                (if (string-empty-p time) "刚刚" time))
+                        'face 'self/flomo-card-meta-face))
+    (insert stripe
+            (propertize (concat (truncate-string-to-width title max-w nil nil "…") "\n")
+                        'face 'self/flomo-card-face))
+    (when (and preview (not (string-empty-p preview)))
+      (insert stripe
+              (propertize (concat (truncate-string-to-width preview max-w nil nil "…") "\n")
+                          'face 'self/flomo-card-body-face)))
+    (insert (propertize "\n" 'face '(:inherit self/flomo-card-face :height 0.24)))
+    (add-text-properties start (point)
+                         (list 'keymap map
+                               'help-echo "点击打开收件箱对应闪念"
+                               'pointer 'hand))
+    (self/flomo--spacer 0.35)))
 
-(defun self/flomo--render-dock ()
-  "插入扩展坞：6 个懒加载入口分两行，外加笔记目录与性能自检。"
-  (insert (propertize "── 扩展坞 ──\n" 'face 'shadow))
-  (insert "  "
-          (self/flomo--button "收件箱" #'self/inbox-open "打开收件箱")
-          " "
-          (self/flomo--button "双链" #'self/roam-find-or-browse "双链查找")
-          " "
-          (self/flomo--button "议程" #'self/org-open-agenda "今日议程")
-          "\n  "
-          (self/flomo--button "命令面板" #'self/mobile-command-palette
-                              "触屏命令面板")
-          " "
-          (self/flomo--button "Markdown" #'self/flomo-open-markdown
-                              "打开 Markdown")
-          " "
-          (self/flomo--button "EPUB" #'self/flomo-open-epub "打开 EPUB")
-          "\n  "
-          (self/flomo--button "笔记目录" #'self/org-relocate
-                              "重定位 Org 根目录")
-          " "
-          (self/flomo--button "性能自检" #'self/perf-report "真机性能报告")
-          "\n"))
+(defun self/flomo--render-memos (memos width)
+  "渲染最近闪念卡片流。"
+  (self/flomo--spacer 0.25)
+  (self/flomo--render-section-bar
+   "最近闪念"
+   `((,(format "全部 %s" (self/glyph "\uF105" "›"))
+      self/inbox-open "打开完整收件箱"))
+   width)
+  (self/flomo--spacer 0.22)
+  (if (null memos)
+      (insert (propertize "  还没有闪念，在上方写下第一条吧\n"
+                          'face 'self/flomo-subtitle-face))
+    (dolist (memo memos)
+      (self/flomo--render-memo-card memo width))))
 
-(defun self/flomo--render-memos ()
-  "插入最近 5 条速记卡片流，点按跳到收件箱对应条目。"
-  (insert (propertize "── 最近速记 ──\n" 'face 'shadow))
-  (let ((memos (self/flomo--recent-memos 5)))
-    (if (null memos)
-        (insert "  （暂无速记）\n")
-      (dolist (memo memos)
-        (let* ((target-line (plist-get memo :line))
-               (time (or (plist-get memo :time) ""))
-               (title (or (plist-get memo :title) ""))
-               (label (truncate-string-to-width
-                       (if (string-empty-p time)
-                           title
-                         (format "%s %s" time title))
-                       34 nil nil "…")))
-          (insert "  "
-                  (self/flomo--button
-                   label
-                   (lambda () (interactive) (self/flomo-open-memo target-line))
-                   "跳到收件箱对应条目")
-                  "\n"))))))
-
-(defun self/flomo--render-notes ()
-  "插入最近 4 篇笔记卡片，点按打开对应 .org 文件。"
-  (insert (propertize "── 最近笔记 ──\n" 'face 'shadow))
+(defun self/flomo--render-notes (width)
+  "渲染最近修改的笔记列表，右侧对齐日期与目录/自检入口。"
+  (self/flomo--spacer 0.30)
+  (self/flomo--render-section-bar
+   "最近笔记"
+   `((,(format "%s 目录" (self/glyph "\uF07B" "目"))
+      self/org-relocate "重定位 Org 根目录")
+     (,(format "%s 自检" (self/glyph "\uF0E4" "检"))
+      self/perf-report "真机性能报告"))
+   width)
+  (self/flomo--spacer 0.18)
   (let ((notes (self/flomo--recent-notes 4)))
     (if (null notes)
-        (insert "  （暂无笔记）\n")
+        (insert (propertize "  暂无长期笔记\n" 'face 'self/flomo-subtitle-face))
       (dolist (file notes)
-        (let ((label (truncate-string-to-width
-                      (self/flomo--note-title file) 34 nil nil "…"))
-              (path file))
-          (insert "  "
-                  (self/flomo--button
-                   label
-                   (lambda () (interactive) (find-file path))
-                   "打开笔记（按需加载 org-mode）")
-                  "\n"))))))
+        (let* ((date (self/flomo--note-date-label file))
+               (date-w (string-width date))
+               (max-w (max 14 (- width date-w 6)))
+               (title (truncate-string-to-width (self/flomo--note-title file)
+                                                max-w nil nil "…"))
+               (path file)
+               (icon (propertize (self/glyph "\uF15C" "·")
+                                 'face `(:foreground ,(self/flomo--color :dock-inbox))))
+               (row-start (point))
+               (cmd (lambda () (interactive) (find-file path))))
+          (insert " " icon " "
+                  (propertize title 'face 'self/flomo-note-face)
+                  (self/flomo--align-col (- width (+ date-w 1)))
+                  (propertize (concat date "\n") 'face 'self/flomo-note-date-face))
+          (add-text-properties row-start (point)
+                               (list 'keymap (self/flomo--tap-map cmd)
+                                     'mouse-face 'highlight
+                                     'help-echo "点击打开笔记（按需加载 org-mode）"
+                                     'pointer 'hand)))))))
+
+(defun self/flomo--attach-composer-overlay ()
+  "在整页渲染完成后为输入区范围精准挂上纸面背景 overlay。"
+  (when (overlayp self/flomo--input-ov)
+    (delete-overlay self/flomo--input-ov))
+  (when (and (markerp self/flomo--input-start)
+             (markerp self/flomo--input-end))
+    (setq self/flomo--input-ov
+          (make-overlay (marker-position self/flomo--input-start)
+                        (marker-position self/flomo--input-end)
+                        nil nil nil))
+    (overlay-put self/flomo--input-ov 'face 'self/flomo-composer-face)
+    (overlay-put self/flomo--input-ov 'line-prefix
+                 (propertize " " 'face 'self/flomo-composer-face))
+    (overlay-put self/flomo--input-ov 'wrap-prefix
+                 (propertize " " 'face 'self/flomo-composer-face))))
 
 (defun self/flomo--render (&optional keep-input)
   "重建 Flomo 首屏；KEEP-INPUT 非 nil 时保留输入区草稿。"
+  (self/flomo--apply-faces)
+  (self/flomo--apply-window-margins)
   (let ((draft (and keep-input (self/flomo--input-text)))
+        (width (self/flomo--content-width))
+        (memos (self/flomo--recent-memos 5))
         (inhibit-read-only t))
+    (setq self/flomo--last-width width)
     (erase-buffer)
-    (self/flomo--render-header)
+    (self/flomo--spacer 0.35)
+    (self/flomo--render-header (length memos) width)
     (self/flomo--insert-permission-notice)
-    (insert "\n")
-    (self/flomo--render-quick-actions)
-    (insert (propertize "\n写一条闪念（C-c C-c 发送）：\n" 'face 'shadow))
-    (let ((start (copy-marker (point) nil)))
-      (insert "\n")
-      (insert "────────────────────────────────\n")
-      (setq self/flomo--input-start start
-            self/flomo--input-end (copy-marker (1+ (marker-position start)) t)))
-    (when (and draft (not (string-empty-p draft)))
-      (save-excursion
-        (goto-char self/flomo--input-start)
-        (insert draft)))
-    (self/flomo--render-dock)
-    (self/flomo--render-memos)
-    (self/flomo--render-notes)
-    (goto-char (1- (marker-position self/flomo--input-end)))))
+    (self/flomo--render-composer draft width)
+    (let ((tail-start (point)))
+      (self/flomo--render-dock width)
+      (self/flomo--render-memos memos width)
+      (self/flomo--render-notes width)
+      (self/flomo--spacer 0.45)
+      (put-text-property tail-start (point) 'read-only t))
+    (self/flomo--attach-composer-overlay)
+    (set-buffer-modified-p nil)
+    (goto-char (marker-position self/flomo--input-start))))
+
+;; ─── 主题切换与窗口尺寸联动 ──────────────────────────────────────────
+
+(defun self/flomo--refresh-if-live (&rest _)
+  "主题切换后刷新所有 Flomo 首屏的配色与布局，保留草稿。"
+  (self/flomo--apply-faces)
+  (let ((buf (get-buffer "*Flomo 速记*")))
+    (when (buffer-live-p buf)
+      (with-current-buffer buf
+        (when (derived-mode-p 'self/flomo-mode)
+          (self/flomo--render t))))))
+
+(defun self/flomo--on-window-resize (&optional _frame)
+  "窗口宽度变化时防抖重绘 Flomo 首屏，保证卡片与磁贴永不换行溢出。"
+  (when (timerp self/flomo--resize-timer)
+    (cancel-timer self/flomo--resize-timer))
+  (setq self/flomo--resize-timer
+        (run-with-idle-timer
+         0.2 nil
+         (lambda ()
+           (let ((buf (get-buffer "*Flomo 速记*")))
+             (when (buffer-live-p buf)
+               (with-current-buffer buf
+                 (when (and (derived-mode-p 'self/flomo-mode)
+                            (not (eql self/flomo--last-width
+                                      (self/flomo--content-width))))
+                   (self/flomo--render t)))))))))
+
+(add-hook 'enable-theme-functions #'self/flomo--refresh-if-live)
+(add-hook 'window-size-change-functions #'self/flomo--on-window-resize)
 
 ;; ─── 交互命令 ────────────────────────────────────────────────────────
 

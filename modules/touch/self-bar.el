@@ -30,17 +30,17 @@
   :type 'integer
   :group 'self)
 
-(defcustom self/bar-button-margin 6
+(defcustom self/bar-button-margin 8
   "tool-bar 按钮边距（触控 padding，像素）。"
   :type 'integer
   :group 'self)
 
-(defcustom self/bar-icon-color-light "#3d3d3d"
+(defcustom self/bar-icon-color-light "#3f3b36"
   "浅色主题下的图标色（Papirus symbolic 重着色目标）。"
   :type 'string
   :group 'self)
 
-(defcustom self/bar-icon-color-dark "#c8c8c8"
+(defcustom self/bar-icon-color-dark "#cdd4eb"
   "深色主题下的图标色（Papirus symbolic 重着色目标）。"
   :type 'string
   :group 'self)

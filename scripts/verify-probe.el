@@ -68,17 +68,18 @@
             (unless (eq major-mode 'self/flomo-mode)
               (error "Flomo 首屏未进入 self/flomo-mode: %S" major-mode))
             (let ((text (buffer-string)))
-              (dolist (label '("发送闪念" "剪贴板速存" "新长笔记"
-                               "收件箱" "双链" "议程"
-                               "命令面板" "Markdown" "EPUB"))
+              (dolist (label '("发送" "剪贴板" "新笔记"
+                               "收件" "双链" "议程"
+                               "命令" "文稿" "阅读"))
                 (unless (string-match-p (regexp-quote label) text)
                   (error "Flomo 首屏缺少入口: %s" label))))))
 
-        ;; Flomo 纯文本写入 / 读回：不触发 org，也不依赖 org-mode
+        ;; Flomo 纯文本写入 / 读回：不触发 org，最新条目排首位
         (let* ((file (make-temp-file "self-probe-inbox" nil ".org"))
                (self:org-inbox-file file))
           (unwind-protect
               (progn
+                (self/flomo-append-memo "较早闪念\n第一条正文")
                 (self/flomo-append-memo "探针首行\n探针正文")
                 (let ((content (with-temp-buffer
                                  (insert-file-contents file)
@@ -90,8 +91,9 @@
                     (error "flomo 正文缺失: %S" content)))
                 (let ((memos (self/flomo--recent-memos 5)))
                   (unless (and memos
-                               (equal (plist-get (car memos) :title) "探针首行"))
-                    (error "flomo 最近速记未读回: %S" memos)))
+                               (equal (plist-get (car memos) :title) "探针首行")
+                               (equal (plist-get (car memos) :preview) "探针正文"))
+                    (error "flomo 最近速记未按最新在前读回: %S" memos)))
                 (when (featurep 'org)
                   (error "flomo 写入/读取路径不应加载 org")))
             (delete-file file)))
@@ -294,7 +296,11 @@
             (unless (assoc key templates)
               (error "桌面 org-capture-templates 缺少 %s" key))))
 
-        (message "VERIFY-PROBE-OK 冷启动纯净、图标 22/22、Flomo 首屏/写读、tool-bar 基础10/笔记10 钮、dired 钮组收缩、which-key 兜底、mode-line 单次构造、权限警示静默、kp 模板、eww/nov 接口、撤销键位/expreg 钮、新笔记/折叠/标题、桌面模板"))
+        (unless (and (memq 'org-modern self:profile-packages)
+                     (memq 'org-modern-indent self:profile-packages))
+          (error "portable 档应保留 org-modern 与 org-modern-indent"))
+
+        (message "VERIFY-PROBE-OK 冷启动纯净、图标 22/22、Flomo 首屏/写读、tool-bar 基础10/笔记10 钮、dired 钮组收缩、which-key 兜底、mode-line 单次构造、权限警示静默、kp 模板、eww/nov 接口、撤销键位/expreg 钮、新笔记/折叠/标题、桌面模板、org-modern"))
     (error
      (message "VERIFY-PROBE-FAIL %s" (error-message-string err))
      (kill-emacs 1))))
