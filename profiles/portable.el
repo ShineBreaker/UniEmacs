@@ -80,7 +80,7 @@
 (self/require-all
  'self-glyph 'self-session 'self-bootstrap 'self-keys 'self-debug
  'self-theme 'self-editing 'self-completion
- 'self-ui-touch 'self-touch 'self-touch-completion 'self-help-zh
+ 'self-ui-touch 'self-touch 'self-dired-touch 'self-touch-completion 'self-help-zh
  'self-org 'self-roam 'self-markdown 'self-flomo
  'self-bar 'self-reading 'self-misc)
 

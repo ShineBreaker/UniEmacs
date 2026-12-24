@@ -40,10 +40,10 @@
         (load (expand-file-name "early-init.el" repo) nil t)
         (load (expand-file-name "init.el" repo) nil t)
 
-        ;; 1) 冷启动纯净度：portable 加载完成后不应拉起任何重包 / org 栈；
+        ;; 1) 冷启动纯净度：portable 加载完成后不应拉起任何重包 / org 栈 / dired；
         ;;    modifier-bar 默认关闭（首次点 tool-bar「修」钮才启用）。
         (dolist (feat '(org org-agenda org-roam vertico consult orderless
-                        marginalia dashboard corfu))
+                        marginalia dashboard corfu dired))
           (when (featurep feat)
             (error "冷启动纯净度失败：加载期已 require %s" feat)))
         (when (bound-and-true-p modifier-bar-mode)

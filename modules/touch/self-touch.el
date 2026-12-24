@@ -25,12 +25,9 @@
 ;;; Code:
 
 (declare-function dashboard-open "dashboard")
-(declare-function dired-hide-details-mode "dired")
-(declare-function dired-mouse-find-file "dired")
 (declare-function self/icon-asset "self-glyph")
 (declare-function self/mode-line--button "self-ui-touch")
 (declare-function self/mode-line--add-local-buttons "self-ui-touch")
-(defvar dired-mode-map)
 (defvar self:org-directory)
 
 ;; ─── 复制 / 剪切：有选区作用于选区，无选区作用于当前行 ─────────────
@@ -351,67 +348,8 @@ outline 模式切换子节点。"
       (android-display-storage-permission-popup)
     (message "本 Emacs 无 Android 权限面板（非 Android 构建）")))
 
-;; dired 窄屏精简：隐藏权限/属主/大小/时间细节列，只留文件名
-;;（完整 -l 格式 60+ 列，手机屏文件名必然折行）
-(add-hook 'dired-mode-hook #'dired-hide-details-mode)
-
-;; ─── dired 触屏操作：改名/删除走 minibuffer 点选，新建直接输入 ────
-;; dired 里 tap 即打开文件，无「只选中不打开」交互；操作对象改由
-;; minibuffer 补全列表（vertico 点选）指定。
-
-(declare-function dired-revert "dired")
-(declare-function dired-create-empty-file "dired")
-(declare-function dired-create-directory "dired")
-(declare-function dired-current-directory "dired")
-
-(defun self/dired-touch-rename ()
-  "重命名：点选文件 → 输入新名。"
-  (interactive)
-  (let* ((dir (dired-current-directory))
-         (old (read-file-name "重命名（点选文件）: " dir nil t))
-         (new (read-file-name "新名字: " dir nil nil
-                              (file-name-nondirectory old))))
-    (unless (equal old new)
-      (rename-file old new)
-      (dired-revert))))
-
-(defun self/dired-touch-delete ()
-  "删除：点选文件 → 确认面板 → 删除。"
-  (interactive)
-  (let* ((dir (dired-current-directory))
-         (file (read-file-name "删除（点选文件）: " dir nil t)))
-    (if (file-directory-p file)
-        (message "暂不支持删除目录")
-      (self/touch-confirm
-       (format "删除 %s ？" (file-name-nondirectory file))
-       (lambda ()
-         (delete-file file)
-         (dired-revert))))))
-
-(defun self/dired--op-buttons ()
-  "dired 文件操作钮串：改名/删除/建文件/建目录。
-四钮并排共用统一构造入口，前导 1 列保持紧凑间距。"
-  (concat
-   (self/mode-line--button (list "\uF304" "改" "重命名（点选文件）"
-                                   #'self/dired-touch-rename)
-                             1)
-   (self/mode-line--button (list "\uF1F8" "删" "删除（点选文件）"
-                                   #'self/dired-touch-delete)
-                             1)
-   (self/mode-line--button (list "\uF15B" "文" "新建文件"
-                                   #'dired-create-empty-file)
-                             1)
-   (self/mode-line--button (list "\uF07B" "夹" "新建目录"
-                                   #'dired-create-directory)
-                             1)))
-
-(defun self/dired-setup-mode-line ()
-  "dired buffer：mode-line 右端钮组前插入文件操作钮。"
-  ;; mode-name 压缩（默认 \"Dired by name\" 太占宽，窄屏挤出按钮）
-  (setq-local mode-name "Dired")
-  (self/mode-line--add-local-buttons #'self/dired--op-buttons))
-
-(add-hook 'dired-mode-hook #'self/dired-setup-mode-line)
+;; Dired 的移动端顶栏导航、语义图标、Org 标题美化与触屏操作卡已独立至
+;; modules/touch/self-dired-touch.el，此处不再重复挂载 dired-mode-hook。
 
 ;; agenda 条目 tap（mouse-2）= 定位行 + 跳转源条目（编辑管理由 org
 ;; 操作面板与 org 命令承担）
@@ -454,11 +392,6 @@ outline 模式切换子节点。"
   (add-hook 'text-mode-hook #'self/touch--fold-click-setup)
   (add-hook 'prog-mode-hook #'self/touch--fold-click-setup)
   (add-hook 'org-mode-hook #'self/touch--fold-click-setup)
-
-  ;; dired tap 文件名（转 mouse-2）默认 other-window 打开会分屏，
-  ;; 改为当前窗打开（目录同理）
-  (with-eval-after-load 'dired
-    (define-key dired-mode-map [mouse-2] #'dired-mouse-find-file))
 
   ;; 响铃以振动实现，默认时长偏长，调短（10–1000ms）
   (when (boundp 'android-keyboard-bell-duration)
