@@ -300,11 +300,36 @@ MOVE 决定，跨设备搬迁失败会逐个报错但不中断。"
 ;; 就该生效，且不随某档的模块清单增减而反复重设。全部是内建变量，四档共用。
 ;; （垃圾回收节律另见 `self/restore-startup-perf'，由 Emacs 内建定时器负责。）
 
-;; 子进程与输入吞吐：抬高 read-process-output-max 提升 LSP 与终端的输出
-;; 吞吐；关掉自适应读缓冲以降低单次读取延迟；允许滚动时跳过像素级精确。
+;; 子进程、显示与输入流畅度（Emacs 32 核心调优）：
+;; · 抬高 read-process-output-max 提升 LSP 与终端吞吐，关自适应读缓冲降延迟；
+;; · bidi 固定左到右并禁用双向括号算法（BPA），跳过每行双向排版扫描；
+;; · 连续输入/滚动时跳过即时 font-lock（空闲间隙补全），禁止 GC 压缩字体缓存，
+;;   消除中英混排与 Nerd Font 滚动时的微卡顿；
+;; · PGTK（Wayland）下把 GTK 事件等待超时从 100ms 压到 1ms；
+;; · 非活动窗口不绘空心光标与选区，聚焦更清晰且减少无效重绘。
+(setq-default bidi-display-reordering 'left-to-right
+              bidi-paragraph-direction 'left-to-right
+              cursor-in-non-selected-windows nil)
+
 (setq read-process-output-max (* 4 1024 1024)
       process-adaptive-read-buffering nil
-      fast-but-imprecise-scrolling t)
+      fast-but-imprecise-scrolling t
+      bidi-inhibit-bpa t
+      redisplay-skip-fontification-on-input t
+      jit-lock-defer-time 0
+      inhibit-compacting-font-caches t
+      highlight-nonselected-windows nil
+      use-short-answers t
+      scroll-preserve-screen-position t
+      help-window-select t
+      next-error-message-highlight 'keep
+      window-combination-resize t
+      kill-buffer-delete-auto-save-files t
+      undo-limit (* 8 1024 1024)
+      undo-strong-limit (* 12 1024 1024))
+
+(when (boundp 'pgtk-wait-for-event-timeout)
+  (setq pgtk-wait-for-event-timeout 0.001))
 
 ;; 启动问候语与图形弹窗：安静启动。
 ;; use-dialog-box / use-file-dialog 在无 GTK 端口时本来也会自动回退，
@@ -375,7 +400,8 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
                                   nil t))))
   (let ((file (expand-file-name "profile.el" user-emacs-directory)))
     (with-temp-file file
-      (insert ";; 由 M-x self/set-profile 生成；删除本文件即回到默认档（standard）。\n"
+      (insert ";;; profile.el --- UniEmacs 档位选择 -*- lexical-binding: t; -*-\n"
+              ";; 由 M-x self/set-profile 生成；删除本文件即回到默认档（standard）。\n"
               (format "(setq self:profile '%s)\n" profile)))
     (message "已写入 %s：下次启动加载 %s 档（当前会话不变）。" file profile)))
 
@@ -626,11 +652,15 @@ profile.el 即回到平台默认档（桌面 standard）。本命令不改当前
                              #'self/idle-gc)))
 
 
+;; Platform: android
 (defun self/restore-startup-perf ()
   "恢复 GC 稳态阈值与文件名处理器，空闲时回收一次启动垃圾。
 挂在 `emacs-startup-hook' 上：after-init 的首屏生成仍在高阈值下进行。
+桌面取 64MB 压低编辑期 GC 触发频率，Android 保守取 32MB 控制内存占用。
 （移植自移动端配置的同名函数语义。）"
-  (setq gc-cons-threshold (* 32 1024 1024)
+  (setq gc-cons-threshold (if self:android-p
+                              (* 32 1024 1024)
+                            (* 64 1024 1024))
         gc-cons-percentage 0.1)
   ;; early-init 未运行的极端场景下变量不存在，boundp 兜底。
   (when (boundp 'self--startup-file-name-handlers)

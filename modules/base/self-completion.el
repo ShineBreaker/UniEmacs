@@ -8,11 +8,12 @@
 ;; Requires: 无（外部命令名常量由 core/self-lib.el 提供，加载顺序天然在前）
 ;; Packages: 无
 ;;
-;; 四档共用的纯内建补全基座：flex 模糊匹配 + 行内幽灵文本
+;; 四档共用的纯内建补全基座：flex 模糊匹配 + 竖排带注释候选窗 + 行内幽灵文本
 ;; （completion-preview.el，Emacs 30 起随 Emacs 分发）+ isearch 的 IDE 化
 ;; 交互 + aspell 后端 + 回显行降噪。minimal 档整份取用即对标 nano。
-;; 移动端的第三方补全栈（vertico / orderless / marginalia / consult /
-;; embark / corfu / cape）在 modules/touch/self-touch-completion.el。
+;; 移动端的第三方补全栈（vertico / orderless / marginalia / consult）在
+;; modules/touch/self-touch-completion.el，ide 档同款栈加 embark / corfu / cape
+;; 在 modules/ide/self-ide-completion.el。
 ;;
 ;; ─── 机制说明 ──────────────────────────────────────────────────────
 ;;
@@ -47,13 +48,32 @@
 (defvar ispell-program-name)   ; 拼写后端可执行文件名
 (defvar ispell-extra-args)    ; aspell 额外参数
 
-;; ─── Minibuffer 匹配与排序 ──────────────────────────────────────────
+;; ─── Minibuffer 匹配、排序与竖排带注释候选窗 ────────────────────────
 ;;
 ;; flex 模糊匹配负责「mbl → magit-blame」这类跳跃式输入，basic 前缀匹配
 ;; 兜底保证任何合法前缀都能命中；completions-sort 用 historical 让常用命令
-;; 自然浮到顶部。触屏的 orderless 覆盖设置在 self-touch-completion.el。
+;; 自然浮到顶部。
+;;
+;; Emacs 31+ 内建的 `*Completions*' 支持单列竖排、按类分组、带文档/键位
+;; 注释，且在 minibuffer 内直接用上下键 / C-n / C-p 选候选项——零三方包
+;; 即可获得近似 Vertico + Marginalia 的体验（minimal / standard 受益；
+;; portable 与 ide 启用 vertico 后会自动接管 minibuffer 呈现）。
 (setq completion-styles '(flex basic)
-      completions-sort 'historical)
+      completions-sort 'historical
+      completions-format 'one-column
+      completions-detailed t
+      completions-group t
+      completions-max-height 15
+      completion-show-help nil
+      completion-auto-help 'always
+      completion-auto-select 'second-tab
+      minibuffer-visible-completions 'up-down)
+
+(when (fboundp 'minibuffer-next-completion)
+  (define-key minibuffer-local-completion-map (kbd "C-n")
+              #'minibuffer-next-completion)
+  (define-key minibuffer-local-completion-map (kbd "C-p")
+              #'minibuffer-previous-completion))
 
 ;; ─── 行内幽灵文本 ───────────────────────────────────────────────────
 ;;

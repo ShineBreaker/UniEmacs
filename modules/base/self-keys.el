@@ -97,24 +97,34 @@
 `self/bind' 的 &rest PROPERTIES 原样附加。所有模块的键位声明都汇总到此处，
 既是 Which-key 的数据源，也是快捷键帮助页的唯一事实源。")
 
+(defvar self/binding--index (make-hash-table :test #'equal)
+  "(KEY . MODE) → ENTRY 哈希索引，使查重与覆写保持 O(1)。")
+
+(defvar self/binding--tail nil
+  "指向 `self:binding-spec' 最后一个 cons 单元，支持 O(1) 尾追加并保序。")
+
 (defvar self--pending-wk-descs nil
   "Which-key 加载前暂存的全局键位描述。
 每条是 (键串 . 说明)。`self/bind' 发现 which-key 尚未加载时 push 到此处，
 由 self-help-zh 在 which-key 就绪后冲刷并清空。")
 
 (defun self/binding--record (entry)
-  "把 ENTRY 追加到 `self:binding-spec'，并拒绝重复的 key/mode 组合。
-重复声明立即报错中断，是防按键冲突的第一道闸；mode 缺省按 `global' 计。"
-  (let ((key (plist-get entry :key))
-        (mode (or (plist-get entry :mode) 'global)))
-    (when (seq-find
-           (lambda (existing)
-             (and (equal key (plist-get existing :key))
-                  (eq mode (or (plist-get existing :mode) 'global))))
-           self:binding-spec)
+  "把 ENTRY 尾追加到 `self:binding-spec'，并拒绝重复的 key/mode 组合。
+重复声明立即报错中断，是防按键冲突的第一道闸；mode 缺省按 `global' 计。
+借助哈希索引与尾指针保持 O(1) 插入，避免启动期数百次声明退化为 O(n²)。"
+  (let* ((key (plist-get entry :key))
+         (mode (or (plist-get entry :mode) 'global))
+         (slot (cons key mode)))
+    (when (gethash slot self/binding--index)
       (error "重复键位声明: %s (%s)" key mode))
-    (setq self:binding-spec
-          (append self:binding-spec (list entry)))))
+    (puthash slot entry self/binding--index)
+    (let ((cell (list entry)))
+      (if (and self:binding-spec self/binding--tail)
+          (progn
+            (setcdr self/binding--tail cell)
+            (setq self/binding--tail cell))
+        (setq self:binding-spec cell
+              self/binding--tail cell)))))
 
 (defun self/binding--register-which-key (key description)
   "为 KEY 注册中文 DESCRIPTION。

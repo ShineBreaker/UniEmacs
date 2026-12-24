@@ -55,10 +55,17 @@
                   (key target description group &rest properties))
 (declare-function self/declare-binding-group "self-keys" (key description))
 (declare-function project-root "project" (project))
+(declare-function pulse-momentary-highlight-one-line "pulse"
+                  (point &optional face))
+(declare-function pulse-momentary-highlight-region "pulse"
+                  (start end &optional face))
+(declare-function calc-eval "calc" (str &optional separator &rest args))
 
 ;; 跨模块变量就近声明（AGENTS.md §2）。不带初值，只做 special 标记，
-;; 实际取值由 core/self-lib.el 给出。
+;; 实际取值由 core/self-lib.el 或延迟加载的内建库给出。
 (defvar self:var-directory)
+(defvar pulse-iterations)
+(defvar pulse-delay)
 
 ;; ─── 基础缩进与排版规范 ─────────────────────────────────────────
 ;;
@@ -76,6 +83,7 @@
 (global-so-long-mode 1)                       ; 超长行自动折叠段落
 
 (show-paren-mode 1)
+(setq show-paren-delay 0.05)
 (save-place-mode 1)
 (setopt save-place-autosave-interval 300)     ; 定期落盘光标位置
 (repeat-mode 1)                               ; C-x / 重复上一条命令
@@ -184,14 +192,21 @@
 ;; 保留选区，可连按 Shift+Tab 逐层回缩（VSCode 行为）。
 
 (defun self/outdent-dwim ()
-  "向左回缩一个缩进层级：有选区回缩选区，否则回缩当前行（VSCode Shift+Tab）。
+  "向左回缩到上一制表位：有选区回缩选区，否则回缩当前行（VSCode Shift+Tab）。
+单行与选区统一按「退到小于当前缩进的最大 `tab-width' 倍数」计算，
+遇到非整倍缩进时两分支语义完全一致。
 交互命令：M-x self/outdent-dwim，也绑在 <backtab>。"
   (interactive)
   (if (use-region-p)
       (progn
         (indent-rigidly-left-to-tab-stop (region-beginning) (region-end))
         (setq deactivate-mark nil))
-    (indent-line-to (max 0 (- (current-indentation) tab-width)))))
+    (let* ((col (current-indentation))
+           (step (max 1 tab-width))
+           (target (if (> col 0)
+                       (* step (/ (1- col) step))
+                     0)))
+      (indent-line-to target))))
 
 (self/bind "<backtab>" #'self/outdent-dwim "反向缩进" "编辑变换")
 
@@ -215,11 +230,16 @@
 
 (defun self/open-line-above ()
   "在当前行上方开新行并移入（VSCode Ctrl+Shift+Enter）。
+继承原行缩进或走主模式缩进规则；在 `fundamental-mode' 顶格行上方
+不会凭空插入多余空格。
 交互命令：M-x self/open-line-above，也绑在 C-S-<return>。"
   (interactive)
-  (move-beginning-of-line 1)
-  (open-line 1)
-  (indent-for-tab-command))
+  (let ((orig-indent (current-indentation)))
+    (move-beginning-of-line 1)
+    (open-line 1)
+    (cond
+     ((derived-mode-p 'prog-mode) (indent-according-to-mode))
+     ((> orig-indent 0) (indent-to orig-indent)))))
 
 ;; ─── 快速插入（C-c i）───────────────────────────────────────────
 ;;
@@ -328,6 +348,153 @@ ARG 非空（前缀参数）时插入相对项目根的路径，无项目时插�
 (self/bind "C-c e C" #'capitalize-dwim "首字母大写" "编辑变换")
 (self/bind "C-c e k" #'kill-whole-line "删除整行" "编辑变换")
 (self/bind "C-c e D" #'duplicate-dwim "复制当前行/选区" "编辑变换")
+
+;; ─── 视觉脉冲反馈（跳转与粘贴的瞬间光标）─────────────────────────
+;;
+;; 跨窗口切换、跳定义/符号大纲或粘贴大段代码时，眼睛容易一瞬间跟丢
+;; 光标位置。用内建 `pulse.el' 在落点行或刚粘贴的选区轻轻亮一下再淡出：
+;; 零第三方包、不占热路径（只在切换窗口/跳转/粘贴时刻触发一次）。
+
+(defvar self/pulse--last-window nil
+  "上次处于激活状态的窗口；仅当焦点真正跨窗口切换时才脉冲。")
+
+(defun self/pulse-line (&rest _)
+  "在当前行轻轻闪烁一次高光，帮助眼睛立刻锁定落点。"
+  (when (and (not noninteractive)
+             (not (minibufferp))
+             (not (derived-mode-p 'dashboard-mode 'self/flomo-mode
+                                  'treemacs-mode 'ghostel-mode)))
+    (require 'pulse)
+    (let ((pulse-iterations 8)
+          (pulse-delay 0.03))
+      (pulse-momentary-highlight-one-line (point)))))
+
+(defun self/pulse--on-window-change (frame)
+  "FRAME 内选中窗口真正切换时，在目标窗口当前行触发脉冲。"
+  (let ((win (frame-selected-window frame)))
+    (when (and (window-live-p win)
+               (not (eq win self/pulse--last-window)))
+      (setq self/pulse--last-window win)
+      (unless (window-minibuffer-p win)
+        (with-selected-window win
+          (self/pulse-line))))))
+
+(defun self/pulse--after-yank (&rest _)
+  "粘贴后对刚插入的文本块轻轻脉冲（超大块跳过，避免大粘卡顿）。"
+  (when (and (not noninteractive)
+             (not (minibufferp)))
+    (let ((beg (mark t))
+          (end (point)))
+      (when (and beg end (<= (abs (- end beg)) 8000))
+        (require 'pulse)
+        (let ((pulse-iterations 8)
+              (pulse-delay 0.03))
+          (pulse-momentary-highlight-region (min beg end) (max beg end)))))))
+
+(unless noninteractive
+  (add-hook 'window-selection-change-functions #'self/pulse--on-window-change)
+  (add-hook 'xref-after-jump-hook #'self/pulse-line)
+  (add-hook 'imenu-after-jump-hook #'self/pulse-line)
+  (add-hook 'consult-after-jump-hook #'self/pulse-line)
+  (advice-add 'yank :after #'self/pulse--after-yank)
+  (advice-add 'yank-pop :after #'self/pulse--after-yank))
+
+;; ─── 行内活体求值（Elisp + 内建 Calc 符号计算）─────────────────────
+;;
+;; Emacs 最独特的「活文本」体验：在任意缓冲区选中算式或符号表达式
+;; （如 `2^16'、`(185 + 240) * 0.85'、`deriv(x^3, x)' 或 Elisp S-表达式），
+;; 按 `C-c e =' 直接在行尾浮现柔光结果 `⇒ ...' 并复制进剪贴环；
+;; 加前缀参数 `C-u C-c e =' 就地把表达式替换为求值结果。
+;; 在 Elisp 缓冲区按 `C-x C-e' 同样自动在行尾浮现求值结果。
+
+(defvar self/eval--overlay nil
+  "当前显示的行内求值结果 overlay，下一次按键自动清除。")
+
+(defun self/eval--clear-overlay ()
+  "清除行内求值浮现结果，并从 `pre-command-hook' 摘掉自身。"
+  (when (overlayp self/eval--overlay)
+    (delete-overlay self/eval--overlay)
+    (setq self/eval--overlay nil))
+  (remove-hook 'pre-command-hook #'self/eval--clear-overlay))
+
+(defun self/eval--show-overlay (pos text)
+  "在 POS 所在行尾浮现行内求值结果 TEXT，下次任意按键后消失。"
+  (self/eval--clear-overlay)
+  (unless noninteractive
+    (save-excursion
+      (goto-char pos)
+      (let* ((eol (line-end-position))
+             (ov (make-overlay eol eol))
+             (shown (truncate-string-to-width text 64 nil nil "…")))
+        (overlay-put
+         ov 'after-string
+         (propertize (concat "  ⇒ " shown)
+                     'face '(:inherit font-lock-constant-face :slant italic)))
+        (setq self/eval--overlay ov)
+        (add-hook 'pre-command-hook #'self/eval--clear-overlay)))))
+
+(defun self/eval--elisp-region-or-sexp ()
+  "读取选区或光标前的 Elisp 表达式，返回 (起 止 结果字符串)。"
+  (let* ((beg (if (use-region-p) (region-beginning)
+                (save-excursion (backward-sexp) (point))))
+         (end (if (use-region-p) (region-end) (point)))
+         (expr (read (buffer-substring-no-properties beg end)))
+         (val (eval expr t)))
+    (list beg end (prin1-to-string val))))
+
+(defun self/eval--calc-region-or-line ()
+  "用内建 Calc 求值选区或当前行算式，返回 (起 止 结果字符串)。
+当前行含 `=' 时只求 `=' 之前的左侧算式，方便写笔记时随手验算。"
+  (require 'calc)
+  (let* ((beg (if (use-region-p)
+                  (region-beginning)
+                (save-excursion (back-to-indentation) (point))))
+         (end (if (use-region-p)
+                  (region-end)
+                (line-end-position)))
+         (raw (string-trim (buffer-substring-no-properties beg end)))
+         (expr (if (and (not (use-region-p)) (string-match "\\`\\([^=]+\\)=" raw))
+                   (string-trim (match-string 1 raw))
+                 raw))
+         (result (calc-eval expr)))
+    (when (or (not (stringp result)) (string-empty-p result))
+      (user-error "无法求值：%s" expr))
+    (list beg end result)))
+
+(defun self/eval-dwim (&optional replace)
+  "行内活体求值：Elisp 缓冲区跑 Lisp，其余任意缓冲区跑内建 Calc。
+结果显示为光标行尾的柔光 `⇒ 结果' 并拷贝到剪贴环；带前缀参数
+REPLACE（C-u）时直接就地替换原表达式。
+交互命令：M-x self/eval-dwim，也绑在 C-c e =。"
+  (interactive "P")
+  (let* ((elisp-p (derived-mode-p 'emacs-lisp-mode 'lisp-interaction-mode))
+         (res (if elisp-p
+                  (self/eval--elisp-region-or-sexp)
+                (self/eval--calc-region-or-line)))
+         (beg (nth 0 res))
+         (end (nth 1 res))
+         (text (nth 2 res)))
+    (kill-new text)
+    (if replace
+        (progn
+          (delete-region beg end)
+          (insert text)
+          (self/pulse-line)
+          (message "已就地替换为：%s" text))
+      (self/eval--show-overlay end text)
+      (message "⇒ %s（已复制，C-u C-c e = 可就地替换）" text))))
+
+(defun self/eval--after-eval-last-sexp (value)
+  "在交互调用 `eval-last-sexp'（C-x C-e）后同步浮现行内结果。"
+  (when (and (not noninteractive)
+             (eq this-command 'eval-last-sexp)
+             (null current-prefix-arg))
+    (self/eval--show-overlay (point) (prin1-to-string value)))
+  value)
+
+(advice-add 'eval-last-sexp :filter-return #'self/eval--after-eval-last-sexp)
+
+(self/bind "C-c e =" #'self/eval-dwim "行内活体求值 (Lisp/Calc)" "编辑变换")
 
 ;; ─── 通用 buffer 查询 ────────────────────────────────────────────
 ;;
