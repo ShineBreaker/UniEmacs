@@ -204,11 +204,15 @@
       (set-window-margins w 2 2))))
 
 (defun self/flomo--content-width ()
-  "当前窗口内可用的安全文本列宽（兜底 32 列，适配 batch 与真机窄屏）。"
-  (let ((w (get-buffer-window (current-buffer))))
-    (if (and w (window-live-p w))
-        (max 26 (- (window-body-width w) 1))
-      32)))
+  "当前窗口内可用的安全文本列宽（优先本缓冲窗口，未显示时取选中窗口）。"
+  (let* ((buf-win (get-buffer-window (current-buffer)))
+         (win (or buf-win (selected-window))))
+    (cond
+     ((and buf-win (window-live-p buf-win))
+      (max 26 (- (window-body-width buf-win) 1)))
+     ((and win (window-live-p win) (not noninteractive))
+      (max 26 (- (window-total-width win) 5)))
+     (t 32))))
 
 (defun self/flomo--spacer (height)
   "插入一个 HEIGHT 倍行高的空白呼吸间隔行。"
@@ -703,6 +707,7 @@
 
 (add-hook 'enable-theme-functions #'self/flomo--refresh-if-live)
 (add-hook 'window-size-change-functions #'self/flomo--on-window-resize)
+(add-hook 'window-buffer-change-functions #'self/flomo--on-window-resize)
 
 ;; ─── 交互命令 ────────────────────────────────────────────────────────
 

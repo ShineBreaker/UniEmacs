@@ -180,8 +180,8 @@
                     (format " %s " (self/glyph "\uF015" "首"))
                     #'self/flomo-home-buffer "返回闪念首屏"))
          (right (concat sort-btn " " new-btn " " home-btn))
-         (rwidth (+ (string-width right) 1)))
-    (concat up " " title
+         (rwidth (+ (string-width right) 2)))
+    (concat " " up " " title
             (propertize " " 'display `(space :align-to (- right ,rwidth)))
             right)))
 
@@ -189,12 +189,25 @@
 
 (defvar-local self/dired--overlays nil
   "当前目录 buffer 由本模块创建的视觉美化 overlay 列表。")
+(defvar-local self/dired--last-width nil
+  "上次渲染目录美化时的窗口列宽，窗口变化时据此按需重绘。")
 
 (defun self/dired--clear-overlays ()
   "清理当前 buffer 的旧目录美化 overlay。"
   (dolist (ov self/dired--overlays)
     (delete-overlay ov))
   (setq self/dired--overlays nil))
+
+(defun self/dired--content-width (&optional win)
+  "当前目录可用的文本区列宽（严格取实际 `window-body-width'，自动扣除边距/fringe/滚动条）。"
+  (let* ((buf-win (or win (get-buffer-window (current-buffer))))
+         (fallback (selected-window)))
+    (cond
+     ((and buf-win (window-live-p buf-win))
+      (max 24 (window-body-width buf-win)))
+     ((and fallback (window-live-p fallback) (not noninteractive))
+      (max 24 (- (window-body-width fallback) 4)))
+     (t 36))))
 
 (defun self/dired--file-icon (file)
   "按 FILE 类型返回 (图标字符串 . 颜色键)。"
@@ -229,16 +242,20 @@
       (lambda () (interactive) (self/dired-touch-file-actions path)))
     (define-key map [mouse-2]
       (lambda () (interactive) (self/dired-touch-file-actions path)))
-    (propertize (format " %s " (self/glyph "\uF141" "…"))
-                'face `(:foreground ,(self/dired--color :muted) :height 0.90)
+    (propertize (self/glyph "\uF141" "…")
+                'face `(:foreground ,(self/dired--color :muted) :height 0.92)
                 'mouse-face 'highlight
                 'keymap map
                 'help-echo "打开该项的文件操作菜单（重命名/移动/删除）"
                 'pointer 'hand)))
 
 (defun self/dired--decorate-row (file width)
-  "为当前光标所在 Dired 文件行贴上图标、友好标题与右侧日期/操作钮。"
-  (let* ((name-start (point))
+  "为当前光标所在 Dired 文件行贴上图标、友好标题与右缘对齐的日期/操作钮。
+收掉 Dired 行首 2 列缩进空格，让整个列表与窗口左右各 2 列页边距完全对称；
+右侧日期与「···」锚定在窗口右缘，按实际屏宽自适应伸展，标题与日期间保底
+留出 2 列呼吸空隙绝不黏连。"
+  (let* ((bol (line-beginning-position))
+         (name-start (point))
          (name-end (line-end-position))
          (dir-p (file-directory-p file))
          (icon-pair (self/dired--file-icon file))
@@ -247,12 +264,13 @@
                      (self/flomo--note-date-label file)
                    "")))
          (more-btn (self/dired--action-button file))
-         (right-str (concat (propertize meta
-                                        'face `(:foreground ,(self/dired--color :muted)
-                                                :height 0.78))
-                            " " more-btn))
-         (right-w (+ (string-width meta) 1 (string-width more-btn) 1))
-         (label (self/dired--display-label file (- width right-w 4)))
+         ;; 留出 1 列安全缓冲防止截断箭头：「···」稳落内容区最右缘，
+         ;; 日期以 0.80 缩放占据约 4 列，固定在「···」左侧 2 列处对齐成直线。
+         (more-col (max 18 (- width 2)))
+         (meta-w (max 4 (ceiling (* (string-width meta) 0.85))))
+         (date-col (max 12 (- more-col (+ meta-w 2))))
+         (title-max (max 10 (- date-col 5)))
+         (label (self/dired--display-label file title-max))
          (label-face (if dir-p
                          `(:foreground ,(self/dired--color :bar-fg) :weight semi-bold)
                        `(:foreground ,(self/dired--color :bar-fg))))
@@ -260,11 +278,21 @@
                                'face `(:foreground ,(self/dired--color (cdr icon-pair)))))
          (ov-name (make-overlay name-start name-end))
          (ov-tail (make-overlay name-end name-end)))
+    ;; 折叠行首 2 列 Dired 缩进空格，使左右留白严格等于窗口对称页边距（各 2 列）
+    (when (> name-start bol)
+      (let ((ov-lead (make-overlay bol (min (+ bol 2) name-start))))
+        (overlay-put ov-lead 'invisible t)
+        (push ov-lead self/dired--overlays)))
     (overlay-put ov-name 'before-string icon-str)
     (overlay-put ov-name 'display (propertize label 'face label-face))
     (overlay-put ov-tail 'after-string
-                 (concat (propertize " " 'display `(space :align-to ,(max 14 (- width right-w))))
-                         right-str))
+                 (concat
+                  (propertize " " 'display `(space :align-to ,date-col))
+                  (propertize meta
+                              'face `(:foreground ,(self/dired--color :muted)
+                                      :height 0.80))
+                  (propertize " " 'display `(space :align-to ,more-col))
+                  more-btn))
     (push ov-name self/dired--overlays)
     (push ov-tail self/dired--overlays)))
 
@@ -277,15 +305,13 @@
         (overlay-put ov 'display (propertize " " 'face '(:height 0.40)))
         (push ov self/dired--overlays)))))
 
-(defun self/dired-touch--decorate (&rest _)
+(defun self/dired-touch--decorate (&optional win)
   "为当前 Dired buffer 的所有可见条目刷新移动端美化 overlay。"
   (when (derived-mode-p 'dired-mode)
     (self/dired--clear-overlays)
     (self/dired--hide-first-header-line)
-    (let* ((win (get-buffer-window (current-buffer)))
-           (width (if (and win (window-live-p win))
-                      (max 26 (- (window-body-width win) 1))
-                    32)))
+    (let ((width (self/dired--content-width win)))
+      (setq self/dired--last-width width)
       (save-excursion
         (goto-char (point-min))
         (while (not (eobp))
@@ -293,6 +319,30 @@
             (when (and file (dired-move-to-filename))
               (self/dired--decorate-row file width)))
           (forward-line 1))))))
+
+(defun self/dired-touch--sync-window (win)
+  "为展示 Dired 的窗口 WIN 应用对称页边距并在宽度变化时立即重排。"
+  (when (window-live-p win)
+    (with-current-buffer (window-buffer win)
+      (when (derived-mode-p 'dired-mode)
+        (when (display-graphic-p)
+          (set-window-fringes win 0 0)
+          (set-window-margins win 2 2))
+        (let ((width (self/dired--content-width win)))
+          (unless (eql width self/dired--last-width)
+            (self/dired-touch--decorate win)))))))
+
+(defun self/dired-touch--refresh-for-window (&optional frame-or-win)
+  "窗口显示或尺寸变化时同步重排目录列宽（不依赖可能被系统延后的 idle timer）。"
+  (cond
+   ((windowp frame-or-win)
+    (self/dired-touch--sync-window frame-or-win))
+   ((framep frame-or-win)
+    (dolist (win (window-list frame-or-win 'no-minibuf))
+      (self/dired-touch--sync-window win)))
+   (t
+    (dolist (win (window-list nil 'no-minibuf))
+      (self/dired-touch--sync-window win)))))
 
 ;; ─── 单项触屏文件操作卡（点行尾「···」直达，无需再次选文件） ──────────
 
@@ -439,21 +489,23 @@
               truncate-lines t
               line-spacing 0.42
               cursor-type nil
-              left-margin-width 1
-              right-margin-width 1
+              left-margin-width 2
+              right-margin-width 2
               touch-screen-display-keyboard nil
               touch-screen-enable-hscroll nil
               header-line-format '(:eval (self/dired--header-line)))
   (let ((win (get-buffer-window (current-buffer))))
     (when (and win (display-graphic-p))
       (set-window-fringes win 0 0)
-      (set-window-margins win 1 1)))
+      (set-window-margins win 2 2)))
   (self/dired--style-header-line)
   (self/mode-line--add-local-buttons #'self/dired--op-buttons)
   (self/dired-touch--decorate))
 
 (add-hook 'dired-mode-hook #'self/dired-touch--setup)
 (add-hook 'dired-after-readin-hook #'self/dired-touch--decorate)
+(add-hook 'window-size-change-functions #'self/dired-touch--refresh-for-window)
+(add-hook 'window-buffer-change-functions #'self/dired-touch--refresh-for-window)
 (add-hook 'enable-theme-functions
           (lambda (&rest _)
             (dolist (buf (buffer-list))
