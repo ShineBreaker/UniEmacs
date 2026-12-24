@@ -11,7 +11,7 @@ UniEmacs 的安装与首次启动要访问的网络资源里，除 ELPA 归档�
 | 取安装脚本 `install.sh` | `raw.githubusercontent.com` | 常不可达 | Gitee 直链 |
 | 克隆配置仓库 | `github.com/ShineBreaker/UniEmacs` | 慢 | Gitee 镜像 |
 | ELPA 归档 | 清华 TUNA 镜像 | 正常 | 已默认，无需操作 |
-| 首次启动装约 60 个包 | elpaca 逐个 `git clone` 上游仓库 | 最慢的一环 | git URL 改写 |
+| 首次启动装约 55 个包 | elpaca 逐个 `git clone` 上游仓库 | 最慢的一环 | git URL 改写 |
 | Maple 字体 zip（160 MB） | GitHub Releases | 慢 | 同上，或离线拷贝 |
 | Windows 预编译语法库（14 MB） | GitHub Releases | 慢 | 同上 |
 
@@ -63,7 +63,7 @@ git remote set-url origin https://github.com/ShineBreaker/UniEmacs.git
 
 ## 三、首次启动装包：给 git 配 URL 改写
 
-首次启动 elpaca 会逐个 `git clone` 约 60 个包的上游仓库，这是国内最耗时、
+首次启动 elpaca 会逐个 `git clone` 约 55 个包的上游仓库，这是国内最耗时、
 也最容易失败的一环。让 GitHub 请求自动走代理前缀：
 
 ```sh
@@ -85,9 +85,10 @@ git config --global --unset url."<代理前缀>https://github.com/".insteadOf
   不属于任何 git 工作区，没有仓库级的替代写法。
 - **覆盖不到 curl 下载**。字体与语法库由 `curl` 完成，走的是
   `HTTPS_PROXY` 环境变量，不是 git 配置——见第四节。
-- **覆盖不到 MELPA 配方仓库**。上游 `elpaca-menu-melpa--clone` 把
-  `GIT_CONFIG_GLOBAL` 指向 `/dev/null`，用户级 git 配置对它无效。它只在首次
-  启动拉一次，且 sparse checkout 只取 `recipes/`，体积小，通常能忍。
+- **覆盖不到 MELPA 配方仓库**。本配置经 `self/package--clone-melpa-recipes`
+  覆写上游 `elpaca-menu-melpa--clone`，其中把 `GIT_CONFIG_GLOBAL` 指向
+  `/dev/null`，用户级 git 配置对它无效。它只在首次启动拉一次，且 sparse
+  checkout 只取 `recipes/`，体积小，通常能忍。
 - **`self:github-proxy` 不覆盖这些流量**。它只作用于 elpaca 本体与安装脚本的
   下载地址。
 

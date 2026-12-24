@@ -2,12 +2,12 @@
 
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;; SPDX-License-Identifier: MIT
-;; This file contains data assignments only.  It is loaded by modules/self-help-zh.el.
+;; This file contains data assignments only.  It is loaded by modules/ui/self-help-zh.el.
 
 ;; 全局键中文描述:扁平 (KEY-SEQUENCE . DESC) 表。KEY-SEQUENCE 为展开后的
 ;; 完整键序列(kbd 语法),直接逐条注册进 which-key;条目顺序即注册顺序,
 ;; 同键多条时 which-key 替换链以表内靠前条目为最终展示。行为注册见
-;; modules/self-keys.el 的 which-key 段与 modules/self-help-zh.el 的视觉层。
+;; modules/base/self-keys.el 的 which-key 段与 modules/ui/self-help-zh.el 的视觉层。
 (setq self:which-key-description-spec
       '(
         ("C-x C-@" . "返回全局标记")

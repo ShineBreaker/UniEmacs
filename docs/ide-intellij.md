@@ -23,7 +23,7 @@ UNI_EMACS_PROFILE=ide emacs
 | 状态栏 | echo area。左：检查计数与分支。右：`行:列`、LF/CRLF、缩进、编码、语言 |
 | 编辑器字体 | 沿用全局 `self:font-family`（Maple Mono NF CN）。ide 档不另换 JetBrains Mono 或界面字体。没装 Maple 时留下系统默认 |
 | 行号、VCS 色条、断点/折叠 | 绝对行号；`diff-hl` 画在左 fringe（增绿、改蓝、删红）；单击行号槽或 fringe 切换 dape 断点，Shift+点击或双击行号槽折叠/展开代码块（`hs-minor-mode`） |
-| 行内诊断 / 悬停 | `flymake-show-diagnostics-at-end-of-line`（Emacs 30+ 才画在行尾）；诊断 tooltip 用 New UI 暗色 `tooltip` face；鼠标静止 0.7s 在 prog-mode 触发 `eldoc-box-help-at-point` 文档浮窗；同一行有 Flymake 诊断时行尾 blame 让位 |
+| 行内诊断 / 悬停 | `flymake-show-diagnostics-at-end-of-line`（Emacs 30+ 才画在行尾）；诊断 tooltip 用 New UI 暗色 `tooltip` face；鼠标静止 0.7s 在 prog-mode 触发 `eldoc-print-current-symbol-info`（eldoc-box 浮窗显示）；同一行有 Flymake 诊断时行尾 blame 让位 |
 
 启动图形帧时只打开左侧项目树，终端等 Alt+F12 或顶栏「终端」，和 IDEA 一样不默认铺底栏。项目树单击展开目录、单击打开文件。底栏终端后端是 ghostel：再关一次只藏窗口，进程还在，下一次打开同一条会话。第一次打开若还没有本机模块，直接下载预编译模块，不再停在「下载 / 编译 / 跳过」的询问里。下载失败时这条命令失败，没有自动改用内建 `term`。
 
@@ -57,11 +57,11 @@ UNI_EMACS_PROFILE=ide emacs
 | 全部出现 | Ctrl+Alt+Shift+J | `self/ide-select-all-occurrences` |
 | Alt+点击加光标 | Alt+点击（Alt+Shift 兼容） | `self/mc-add-cursor-on-click`。`M-<down-mouse-1>` 与 `M-S-<down-mouse-1>` 同命令，IDEA Windows 默认是 Alt+点击 |
 | Show Intention Actions | Alt+Enter | `eglot-code-actions`。Org 缓冲里这个键仍是 Org 的标题命令，用 `C-.` |
-| Basic Completion | Ctrl+Space | `completion-at-point`（corfu） |
+| Basic Completion | 停顿自动弹出（corfu）；手动 `C-c c c` | `completion-at-point`（corfu） |
 | Parameter Info | Ctrl+P | `self/ide-parameter-info`（eldoc-box 浮窗） |
-| Quick Documentation | Ctrl+Q | `eldoc-doc-buffer`
+| Quick Documentation | Ctrl+Q | `eldoc-doc-buffer` |
 | 查找引用（鼠标） | Ctrl+Alt+点击 | `xref-find-references-at-mouse`；`C-M-<down-mouse-1>` 防拖拽误触 |
-| 悬停文档 / 诊断 | 鼠标静止 0.7s | `eldoc-box-help-at-point`（prog-mode 空闲定时器触发）；行尾诊断悬停为原生 tooltip |
+| 悬停文档 / 诊断 | 鼠标静止 0.7s | `eldoc-print-current-symbol-info`（eldoc-box 浮窗显示，prog-mode 空闲定时器触发）；行尾诊断悬停为原生 tooltip |
 | 代码折叠 | 行号槽 Shift+点击 / 双击 | `hs-toggle-hiding`；prog-mode 默认启用 `hs-minor-mode` |
 | 标签右键菜单 | 标签右键 | 关闭当前 / 其他 / 右侧 / 全部（`self/tabs-close-buffer`） |
 | 标签滚轮切换 | 标签栏 Shift+滚轮 | `self/tabs-previous` / `self/tabs-next`；无修饰滚轮继续横向滚动标签栏 |

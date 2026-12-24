@@ -7,11 +7,12 @@
 ;; Profiles: all
 ;; Requires: （无——本文件只依赖自身，self-lib 此时不在 load-path）
 ;;
-;; 部署形态：桌面与 Android 都是「两个入口副本 + 仓库本体」——本文件与
-;; init.el 复制到 Emacs 家目录（桌面 ~/.config/emacs/ 或 ~/.emacs.d/，
-;; Android 上 Emacs 的 ~/.emacs.d/），仓库本体另行 clone。桌面靠
-;; `self:repo' 定位代码（重定向不需要）；Android 在下面做一次性重定向
-;; （沿用移动端配置已验证的转发模型）。
+;; 部署形态：
+;; · 桌面标准路径：`~/.config/emacs/` 即仓库本体，入口即仓库文件（零副本）；
+;;   分体部署时本文件与 init.el 复制到 Emacs 家目录，仓库本体另行 clone，
+;;   靠 `self:repo' 定位代码（不重定向）。
+;; · Android：仓库本体在 Termux 家目录 `~/.config/emacs`，入口两文件复制到
+;;   Emacs 应用家目录 `~/.emacs.d/`；本文件在下面做一次性重定向。
 
 ;;; Code:
 
@@ -22,8 +23,8 @@
 (defvar self:repo nil
   "UniEmacs 仓库根目录（末尾带斜杠）。
 解析优先级：UNI_EMACS_REPO 环境变量 → 家目录下部署生成的
-repo-location.el → 本文件所在目录（含 core/ 时）→ Android 惯例位置。
-解析失败时为 nil，由 init.el 报错兜底。")
+repo-location.el → 本文件所在目录（含 core/ 时）→ ~/.config/emacs（桌面默认落点）
+→ Android 惯例位置。解析失败时为 nil，由 init.el 报错兜底。")
 
 (defvar self:profile nil
   "当前 profile：minimal、portable、standard、ide 之一。

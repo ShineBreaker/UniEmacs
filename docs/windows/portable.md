@@ -111,14 +111,14 @@ cp "$LOCALAPPDATA/Microsoft/Windows/Fonts/MapleMono-NF-CN-Regular.ttf" \
 ```bash
 # 仓库指针：启动器改用 UNI_EMACS_REPO 环境变量，这份绝对路径文件必须删
 rm -f "$B/home/.emacs.d/repo-location.el"
-# 上一台机器的会话残留
-rm -rf "$B/home/.emacs.d/server" "$B/home/.emacs.d/auto-save-list"
-rm -f "$B/home/.emacs.d/var/recentf-save.el" \
-      "$B/home/.emacs.d/var/savehist.el" \
-      "$B/home/.emacs.d/var/save-place.el"
+# 上一台机器的会话残留（状态持久化统一在 ~/.local/state/emacs/）
+rm -rf "$B/home/.emacs.d/server"
+rm -f "$B/home/.local/state/emacs/recentf.eld" \
+      "$B/home/.local/state/emacs/history" \
+      "$B/home/.local/state/emacs/places.eld"
 ```
 
-`var/org/org-roam.db` 与 `Documents/Org/` 是笔记数据，**保留**。
+`home/.cache/emacs/org-roam.db` 与 `Documents/Org/` 是笔记数据，**保留**。
 
 ### 3.3 agenote.pth 改相对（坑二）
 

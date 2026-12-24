@@ -5,8 +5,9 @@ UniEmacs 在 Windows 上的完整使用手册：安装、部署、首次启动�
 [portable.md](portable.md)。
 
 本文所有结论均在 Windows 10（1809）+ Emacs 31.1（GNU 官方 MSYS2
-构建）上实测：四档 profile 加载干净、45 个源文件 byte-compile 零警告、
-63 个第三方包经 elpaca 装齐、121 个 tree-sitter 语法库可用、ghostel
+构建）上实测：四档 profile 加载干净、54 个源文件 byte-compile 零警告、
+55 个第三方包经 elpaca 装齐（ide 档 41 / standard 档 34 / portable 档 12 /
+个人层 6）、121 个 tree-sitter 语法库可用、ghostel
 原生终端可用、agenote 知识库 CLI 端到端可用。
 
 ## 1. 安装 Emacs
@@ -67,7 +68,7 @@ git clone https://github.com/ShineBreaker/UniEmacs "$env:APPDATA\.emacs.d"
 ## 3. 首次启动会发生什么
 
 1. **装包**：`self/package-ensure` 经 elpaca 从 MELPA/GNU ELPA 安装
-   约 60 个包并逐包 byte-compile，实测 15–20 分钟（机器与网络而异），
+   55 个包并逐包 byte-compile，实测 15–20 分钟（机器与网络而异），
    期间无输出属正常。包装完落在状态目录（`~/.cache/emacs/elpaca/`），
    之后启动秒开。中途断网/断电不怕，重启会接着装。
 2. **补字体与语法库**：`modules/base/self-bootstrap.el` 在

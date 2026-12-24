@@ -138,7 +138,7 @@ native-comp 可用：      %S
     ;; 仓库根不可用时给出有信息量的错误，而不是裸 Cannot open load file。
     (unless (and self:repo
                  (file-directory-p (expand-file-name "core" self:repo)))
-      (error "UniEmacs: 仓库根不可用（self:repo=%S）。期望结构：仓库根下含 core/、modules/、profiles/ 三个目录；桌面把 early-init.el 与 init.el 放入 Emacs 家目录（~/.config/emacs/ 或 ~/.emacs.d/），仓库本体 clone 到任意位置并用 UNI_EMACS_REPO 环境变量或家目录下 repo-location.el 指过去；Android 把两个入口文件放入 Emacs 的 ~/.emacs.d/，仓库本体放在 Termux 家目录惯例位置"
+      (error "UniEmacs: 仓库根不可用（self:repo=%S）。期望结构：仓库根下含 core/、modules/、profiles/ 三个目录；桌面标准落点是仓库本身位于 ~/.config/emacs（入口即仓库文件，零副本零配置），分体部署时把 early-init.el 与 init.el 放入 Emacs 家目录（~/.config/emacs/ 或 ~/.emacs.d/）并用 UNI_EMACS_REPO 环境变量或家目录下 repo-location.el 指向仓库本体；Android 把两个入口文件放入 Emacs 的 ~/.emacs.d/，仓库本体放在 Termux 家目录惯例位置"
              self:repo))
 
     ;; modules/ 按功能域分八组（base/ui/touch/org/prog/desktop/ide/personal，见

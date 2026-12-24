@@ -2,10 +2,10 @@
 
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;; SPDX-License-Identifier: MIT
-;; This file contains data assignments only.  It is loaded by modules/self-help-zh.el.
+;; This file contains data assignments only.  It is loaded by modules/ui/self-help-zh.el.
 
 ;; 键必须全局唯一:取用走 `assoc' 首命中,重复键的后续条目是死代码
-;; (configctl check 会拦截)。下方按上游菜单的分节注释仅作来源标注,
+;; (维护时须自行去重)。下方按上游菜单的分节注释仅作来源标注,
 ;; 不形成作用域——同一英文标签在不同菜单共用同一译文。
 
 (setq self:context-menu-label-translations

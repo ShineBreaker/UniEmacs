@@ -3,16 +3,18 @@
 ;; SPDX-FileCopyrightText: 2026 BrokenShine <xchai404@gmail.com>
 ;; SPDX-License-Identifier: MIT
 ;; This file contains non-binding help copy only.  Binding rows are generated
-;; from self:binding-spec in modules/self-keys.el.
+;; from self:binding-spec in modules/base/self-keys.el.
 
 (setq self:help-introduction
       '("本配置按 Emacs 原生前缀组织命令；下表由实际键位声明实时生成。"
-        "C-h 保留为左移，F1 是原生帮助前缀，C-c h 提供内置 describe-* 入口。"
+        "C-h 在桌面档保留为左移，F1 是原生帮助前缀（describe-* 等）。"
         ""
         "独门技巧（无键位、在特定界面内生效）：Dired 里 C-x C-q 进入 Wdired，"
         "把文件名当普通文本改，C-c C-c 落盘即批量重命名；Occur 结果页按 e 进入"
-        "occur-edit 直接编辑回写源 buffer；有选区时 undo 只撤销选区内的改动"
-        "（undo-in-region）；M-x proced 是 Emacs 自己的进程管理器。"
+        "occur-edit 直接编辑回写源 buffer；任意缓冲区按 C-c e = 可行内活体求值"
+        "Lisp 或 Calc 数学/符号公式（C-u 就地替换）；C-x 4 i 建立同文件实时共享"
+        "对照窄化视图；有选区时 undo 只撤销选区内的改动（undo-in-region）；"
+        "M-x proced 是 Emacs 自己的进程管理器。"
         "导航暗器：C-u C-SPC 后连按 C-SPC 沿标记环回跳，C-x C-SPC 弹全局标记"
         "跨缓冲回跳；C-x ESC ESC 回放最近一条复杂命令（可改参数再跑）。"))
 

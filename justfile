@@ -261,7 +261,7 @@ icons:
     mk_badge hyper    H   32 32 26
     mk_badge tab      Tab 64 32 26
     mk_badge esc      Esc 64 32 26
-    echo "已生成 10 枚 Papirus symbolic .svg + PNG 兜底 + 8 枚 modifier-bar 徽章（PBM/Cozette）"
+    echo "已生成 14 枚 Papirus symbolic .svg + PNG 兜底 + 8 枚 modifier-bar 徽章（PBM/Cozette）"
 
 # 安装 Maple Mono NF CN（中英等宽 + Nerd 图标）：仓库自带 data/fonts/
 # TTF 时离线安装，否则下载。

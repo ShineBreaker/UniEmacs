@@ -24,13 +24,13 @@ git clone https://github.com/ShineBreaker/UniEmacs "$env:APPDATA\.emacs.d"
 
 国内网络把地址换成 `https://gitee.com/brokenshine/UniEmacs.git`。
 
-然后启动 `emacs`。首次启动会自动安装全部依赖（约 60 个包与字体，15–35 分钟，期间无输出属正常，详见[首次启动](#首次启动)），装完即用。
+然后启动 `emacs`。首次启动会自动安装全部依赖（55 个第三方包与字体，15–35 分钟，期间无输出属正常，详见[首次启动](#首次启动)），装完即用。
 
 ### 三件事上手就够了
 
 | 想做什么 | 怎么做 |
 | --- | --- |
-| 换一档体验 | `M-x self/set-profile` 选 `minimal` / `standard`（默认）/ `ide`，重启生效 |
+| 换一档体验 | `M-x self/set-profile` 选 `minimal` / `portable` / `standard`（默认）/ `ide`，重启生效 |
 | 装坏了/没反应 | `M-x self/deploy-diagnose` 给出诊断结论；或重跑上面的安装命令（幂等） |
 | 改笔记目录 | `M-x self/org-relocate`（`C-c o d`），Roam / 收件箱 / agenda 自动跟随 |
 
@@ -56,7 +56,7 @@ GitHub 在中国大陆常不可达或被限速。四个环节各有解法：前�
 | --- | --- | --- |
 | 取安装脚本、克隆仓库 | GitHub | 用上面的 Gitee 命令（`--mirror gitee`），镜像与主仓库自动同步 |
 | ELPA 归档 | 清华 TUNA 镜像 | 无需操作；换源改 `self:elpa-mirror`（`'ustc` 或 `nil`） |
-| 首次启动装约 60 个包 | elpaca 逐个 clone GitHub 上游仓库 | 给 git 配一条 URL 改写走代理，见 [docs/china.md](docs/china.md) |
+| 首次启动装约 55 个包 | elpaca 逐个 clone GitHub 上游仓库 | 给 git 配一条 URL 改写走代理，见 [docs/china.md](docs/china.md) |
 | 字体、Windows 语法库 | GitHub Releases | 同上，或手动下载后 `M-x self/bootstrap-fonts`、`M-x self/bootstrap-grammars` 重试 |
 
 镜像只承载代码：Releases 资产与 issue / PR 仍在 GitHub。各条办法的边界、撤销方式与失败恢复见 [docs/china.md](docs/china.md)。
@@ -71,7 +71,7 @@ GitHub 在中国大陆常不可达或被限速。四个环节各有解法：前�
 
 ## 首次启动
 
-桌面档（standard/ide）首次启动会经 elpaca 从 MELPA/GNU ELPA 安装约 60 个包并逐包 byte-compile，实测 15–20 分钟（ide 约 35 分钟；机器与网络而异），期间无输出属正常；包装完落在状态目录，之后启动秒开。**中途断网/断电不怕——重跑启动会接着装。**
+桌面档（standard/ide）首次启动会经 elpaca 从 MELPA/GNU ELPA 安装 55 个包并逐包 byte-compile，实测 15–20 分钟（ide 约 35 分钟；机器与网络而异），期间无输出属正常；包装完落在状态目录，之后启动秒开。**中途断网/断电不怕——重跑启动会接着装。**
 
 字体（Maple Mono NF CN；仓库自带 `data/fonts/` TTF 时——如便携包——离线安装）与 Windows 预编译 tree-sitter 语法库同样在首次启动后台自动补全（`modules/base/self-bootstrap.el`，不阻塞启动，装完重启 Emacs 生效）；失败 24 小时内不自动重试，可随时 `M-x self/bootstrap-fonts` / `M-x self/bootstrap-grammars` 手动补。
 

@@ -69,6 +69,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | core/self-lib.el | `self:cache-directory` | android | 缓存目录派生 |
 | core/self-lib.el | `self:org-default-directory` | android | 笔记默认落点 |
 | core/self-lib.el | exec-path `let*`（guix-profile） | guix | Guix profile 的 bin 注入 `exec-path` |
+| core/self-lib.el | `self/restore-startup-perf` | android | 桌面稳态 GC 阈值 64MB，Android 保守取 32MB |
 | core/self-package.el | 后端检测节（`self/package--guix-emacs-p` / `self/package-backend`） | guix | 探测顺序：/gnu/store exe 真实路径 → `guix-emacs` 库可 locate → EMACSLOADPATH 弱兜底 |
 | core/self-package.el | guix 后端节（`self/package--spec-prefixes` 起） | guix | Guix 只校验不下载 |
 
@@ -80,7 +81,6 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 |------|------|------|----------|
 | self-editing.el | 物理折行 `if` | android | 触屏任何 buffer 都 `visual-line`，桌面按模式 |
 | self-editing-ext.el | `self--maybe-enable-indent-bars` | gui | 仅图形帧开 `indent-bars` |
-| self-touch-completion.el | minibuffer 软键盘抑制 hook | android | minibuffer 输入时不自动弹软键盘（vertico 等补全栈按需启动，无平台分支） |
 | self-bootstrap.el | `self:bootstrap-font-directory` | android, windows, linux | 字体落点三平台各异（Android 应用 fonts/、Windows per-user 目录、Linux fontconfig 用户目录） |
 | self-bootstrap.el | `self:bootstrap-tar-program` | windows | 钉死 System32 bsdtar，避开 Git Bash GNU tar 的 colon 陷阱与 zip 不支持 |
 | self-bootstrap.el | `self/bootstrap--font-needed-p` | guix | 归 Guix 声明管理的字体跳过下载（`UNI_EMACS_FONT_DOWNLOAD=1` 可强制） |
@@ -103,15 +103,11 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-theme.el | `self/color-scheme--register-listener` | linux | D-Bus 信号跟随 |
 | self-theme.el | `self/color-scheme--supports-themes-p` | gui, tty | 终端能否呈现完整 palette 的降级判定 |
 | self-theme.el | `self/color-scheme--init` | android, windows, linux | 三平台各自的初始模式与跟随入口 |
-| self-modeline.el | `self/modeline-refresh` | gui | 图形帧状态行 |
+| self-theme.el | 像素级平滑滚动 `unless`（`pixel-scroll-precision-mode`） | neomacs, gnu | Neomacs 交给 GPU 合成滚动不启用，GNU 才开 `pixel-scroll-precision-mode` |
+| self-modeline.el | `self/modeline--setup-frame` | gui | 图形帧清零 minibuffer 右 fringe |
 | self-modeline.el | `self/modeline--tooltip-hide` | tty | 终端 tooltip 清理特化 |
 | self-help-zh.el | which-key 触屏覆盖 `when` | android | 触屏 which-key 布局与 20 秒绝对计时兜底 timer |
-| self-dashboard.el | `self/dashboard--icon` | gui | 图形 NF 图标，tty 空串 |
-| self-dashboard.el | `self/dashboard--nav-buttons` | gui, tty, android | 桌面图形帧四钮（知识库按钮按 agenote 能力可选，无则替换为导览）vs 移动端新笔记/收件箱/议程/笔记四钮；每行两钮居中 |
-| self-dashboard.el | `self/dashboard-insert-permission-notice` | android | 存储权限未授予时的警示行 |
 | self-dashboard.el | `self/dashboard--line-width` | gui, tty | 像素量法 vs 终端列宽校正 |
-| self-dashboard.el | `self/dashboard--heading-keys` | android | 桌面端标题行右贴快捷键，Android 自绘窄屏不右贴 |
-| self-dashboard.el | 视觉层 `if` | android | 触屏整块视觉重排 |
 | personal/self-neomacs.el | 整个文件体 `when` | neomacs, gnu | Neomacs 专属渲染适配；GNU 下整模块空转，键位也不注册 |
 
 ### touch
@@ -123,6 +119,7 @@ UniEmacs 用同一套代码跑 Android 触屏、Windows / Linux 桌面与 TTY。
 | self-touch.el | Android 触屏特化 `when` | android | 默认落点共享存储根、标题双击折叠绑定、modifier-bar 首次点钮才启用等 |
 | self-flomo.el | `self/flomo--insert-permission-notice` | android | 存储权限未授予时在速记首屏插入一键申请提示 |
 | self-glyph.el | `self/glyph-nf-p` | gui, tty | NF 字形降级判定（tty 由 `UNI_EMACS_NF_TTY=1` 开） |
+| self-touch-completion.el | minibuffer 软键盘抑制 hook | android | minibuffer 输入时不自动弹软键盘（补全栈按需启动，无平台分支） |
 | self-bar.el | tool-bar 安装 `when` | android | 基础/org 笔记两套上下文工具栏 + 套主题后整条重装 |
 
 ### org
@@ -149,7 +146,7 @@ prog 域**没有平台谓词分支**——它的适配是环境探测型（§5�
 |------|------|------|----------|
 | self-daemon.el | `self/daemon--heal-server-auth-dir` | windows | 开 server-mode 前自愈认证目录所有权（管理员启动留下的 RID 544 quirk） |
 | self-terminal.el | `self/ghostel-export-git-editor` | neomacs, gnu | GIT_EDITOR 按前端选 neomacsclient / emacsclient |
-| self-ide-chrome.el | `self/ide--apply-island-geometry` | gui | 图形帧内边距与窗口缝，写入 default-frame-alist 并挂 after-make-frame-functions；TTY 不写宽度。字体不在本档改，沿用 self-theme 的 Maple |
+| self-ide-chrome.el | `self/ide--apply-frame-island` / `self/ide--apply-island-geometry` | gui | 图形帧内边距与窗口缝，写入 default-frame-alist 并挂 after-make-frame-functions；TTY 不写宽度。字体不在本档改，沿用 self-theme 的 Maple |
 | self-ide-panel.el | `self/ide--startup-layout` | gui | 图形帧才摆左侧项目树 |
 | self-ide-mouse.el | `self/ide--hover-tick` | gui | 空闲定时器只在图形帧检查鼠标像素位置，prog-mode 窗口静止 0.7s 触发 eldoc-box 文档浮窗 |
 
