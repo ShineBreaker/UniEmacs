@@ -63,10 +63,9 @@
 ;; · self-prog / self-langs / self-vcs / self-project  编程栈。
 ;;   self-langs 先注册各语言 mode；jupyter 等个人层模块在文件末尾按开关加载。
 ;; · self-modeline   mode-line 增强，必须早于 self-tabline。
-;; · self-glyph      字形回退原语，self-dashboard 的桌面分支在加载期
-;;                   就调用 `self/glyph'，必须排在它前面。
-;; · self-dashboard  欢迎屏，消费 org / roam 的渲染结果与 help-zh 的
-;;                   `self/show-help'，排在这三家之后。
+;; · self-glyph      字形/图标降级原语（图标与字形调用方共用）。
+;; · self-dashboard  欢迎屏，消费 self-org 的 agenda 保证与 self-help-zh 的
+;;                   `self/show-help`，排在它们之后。
 ;; · self-keys-desktop 桌面键位表，Requires 里列了 editing / terminal /
 ;;                   project / prog / tabline / completion / help-zh，
 ;;                   故排在全部模块之后。

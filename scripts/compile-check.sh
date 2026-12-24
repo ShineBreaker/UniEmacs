@@ -4,14 +4,14 @@
 # 用法: scripts/compile-check.sh
 #
 # 每个文件起一个独立 emacs 进程：先 -l early-init.el -l init.el 加载
-# 完整配置（UNI_EMACS_PROFILE=standard，用最全档兜底，否则误报未定义符号），
+# 完整配置（UNI_EMACS_PROFILE 默认 standard，可用环境变量覆盖，否则误报未定义符号），
 # 再 byte-compile 单文件。AGENTS.md §5.3 要求的就是这个顺序。
 #
 # 为什么不能单进程批量编译：同进程内先编译的文件会把 defvar/defun
 # 注册进 obarray，后续文件引用它们时字节码编译器就找不到「未定义符号」，
 # 于是「跨模块未显式 declare-function/defvar」这类违规被掩盖——而那正是
 # AGENTS.md 的硬约束。独立进程让每个文件面对干净的符号表，代价是每个
-# 文件多约 0.2 秒，30 个文件总计约 6 秒。
+# 文件多约 0.2 秒，54 个文件总计约 11 秒。
 #
 # 退出码：0 = 零警告、零错误、零 load-failed；1 = 存在任一问题。
 
