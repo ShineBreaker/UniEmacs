@@ -33,7 +33,7 @@
 ;; 的 Packages 头里，但触屏端只消费它的 which-key 中文层，不进本清单。
 (setq self:profile-packages
       '(vertico orderless marginalia consult expreg
-        org-appear org-modern org-roam emacsql
+        org-appear org-modern org-modern-indent org-roam emacsql
         markdown-mode nov))
 
 ;; 主题用 Modus（Emacs 内建，桌面/Android 共用，切档见 modules/ui/self-theme.el），

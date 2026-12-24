@@ -217,7 +217,7 @@ Android 下拉起系统软键盘。交互命令：M-x self/inbox-open / 仪表�
   (org-hide-emphasis-markers t)
   (org-startup-indented t)
   (org-hide-leading-stars t)
-  (org-ellipsis "...")
+  (org-ellipsis " ▾")
   (org-auto-align-tags nil)
   (org-tags-column 0)
   (org-catch-invisible-edits 'show-and-error)
@@ -501,22 +501,50 @@ org-capture 的模板选择菜单按此顺序显示；Android 档只保留无输
 (use-package org-modern
   :hook (org-mode . org-modern-mode)
   :custom
-  (org-modern-label-border 0.12)
+  (org-modern-label-border 0.16)
   (org-modern-star 'replace)
   (org-modern-replace-stars '("" "" "󰜋" "󰜌" "" "" ""))
   (org-modern-list
    '((?- . "")
      (?* . "")
      (?+ . "")))
-  (org-modern-hide-stars 'leading)
+  (org-modern-hide-stars t)
   (org-modern-table t)
   (org-modern-table-vertical 2)
-  (org-modern-table-horizontal 0.12)
+  (org-modern-table-horizontal 0.14)
   (org-modern-keyword t)
   (org-modern-todo t)
   (org-modern-tag t)
   (org-modern-block-name t)
   (org-modern-block-fringe 4))
+
+(defun self/org--apply-typography-faces (&rest _)
+  "在图形界面为 Org 标题、文档标题与代码块建立清晰字阶与卡片底色。"
+  (when (display-graphic-p)
+    (let* ((dark-p (eq (frame-parameter nil 'background-mode) 'dark))
+           (block-bg (if dark-p "#15192c" "#f3ece0"))
+           (meta-fg (if dark-p "#7f8aae" "#857b6f")))
+      (dolist (spec `((org-document-title :weight bold :height 1.32)
+                      (org-level-1 :weight bold :height 1.20)
+                      (org-level-2 :weight semi-bold :height 1.12)
+                      (org-level-3 :weight semi-bold :height 1.06)
+                      (org-level-4 :weight medium :height 1.02)
+                      (org-block :background ,block-bg :extend t)
+                      (org-block-begin-line :background ,block-bg :foreground ,meta-fg :height 0.84 :extend t)
+                      (org-block-end-line :background ,block-bg :foreground ,meta-fg :height 0.84 :extend t)))
+        (when (facep (car spec))
+          (apply #'set-face-attribute (car spec) nil (cdr spec)))))))
+
+(defun self/org--setup-reading-comfort ()
+  "为 Org 笔记设置舒适行距；图形界面下同时应用标题字阶。"
+  (when (display-graphic-p)
+    (setq-local line-spacing 0.24)
+    (self/org--apply-typography-faces)))
+
+(add-hook 'org-mode-hook #'self/org--setup-reading-comfort)
+(with-eval-after-load 'org-faces
+  (self/org--apply-typography-faces))
+(add-hook 'enable-theme-functions #'self/org--apply-typography-faces)
 
 ;; 机制说明见 Commentary「TTY 降级与异常防御」。
 ;; advice-add 包住 org-modern 的 face 重算：背景色不可用时直接跳过，
