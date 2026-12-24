@@ -37,7 +37,6 @@
 (declare-function self/clipboard-content "self-org")
 (declare-function self/org-open-agenda "self-org")
 (declare-function self/org--ensure-directories "self-org")
-(declare-function self/org-relocate "self-lib")
 (declare-function self/roam-find-or-browse "self-roam")
 (declare-function self/mobile-command-palette "self-touch-completion")
 (declare-function self/perf-report "self-misc")
@@ -606,7 +605,7 @@
   (self/flomo--render-section-bar
    "最近笔记"
    `((,(format "%s 目录" (self/glyph "\uF07B" "目"))
-      self/org-relocate "重定位 Org 根目录")
+      self/flomo-open-notes-dir "打开笔记目录")
      (,(format "%s 自检" (self/glyph "\uF0E4" "检"))
       self/perf-report "真机性能报告"))
    width)
@@ -748,6 +747,15 @@
                                      (and (string-match-p regexp name) t))))))
     (when (and file (not (string-empty-p file)))
       (find-file file))))
+
+(defun self/flomo-open-notes-dir ()
+  "打开长期笔记目录（Dired），方便浏览全部笔记。"
+  (interactive)
+  (self/org--ensure-directories)
+  (let ((dir (if (file-directory-p self:org-roam-directory)
+                 self:org-roam-directory
+               self:org-directory)))
+    (dired dir)))
 
 (defun self/flomo-open-markdown ()
   "按需打开 Markdown 文件（限定 org 根/共享存储）。"

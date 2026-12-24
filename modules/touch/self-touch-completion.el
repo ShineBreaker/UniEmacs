@@ -95,6 +95,7 @@ vertico-mouse / marginalia，切 completion-styles 为 orderless basic，
     ("搜索" . self/touch-search)
     ("双链查找" . self/roam-find-or-browse)
     ("今日议程" . self/org-open-agenda)
+    ("重定位笔记目录" . self/org-relocate)
     ("切换深浅色" . self/color-scheme-toggle))
   "触屏命令面板常用命令：(标签 . 命令)。")
 
