@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 ;; 跑在 Android 原生 Emacs 上的移动端档：手机端没有常驻 server，每次打开
-;; 都是一次冷启动，故在 minimal 纯内建微核上只保留触屏刚需的 11 个第三方
+;; 都是一次冷启动，故在 minimal 纯内建微核上只保留触屏刚需的 12 个第三方
 ;; 包，首屏直接落到 self-flomo 的纯内建速记页（不加载 dashboard / org /
 ;; org-agenda / org-roam / vertico）。Org 大纲 / 双链 / 议程 / Capture、
 ;; Markdown 视图与 EPUB 阅读都由触屏入口按需懒加载。
